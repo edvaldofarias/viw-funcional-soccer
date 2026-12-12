@@ -16,6 +16,53 @@ namespace Viw.IntegrationTests.Api;
 
 public sealed class ReadApiTests
 {
+    [Fact]
+    public async Task Goalkeepers_endpoint_forwards_edition_and_pagination()
+    {
+        var editionId = Guid.NewGuid();
+        var page = new PageResponse<GoalkeeperRankingResponse>([], 2, 5, 6);
+        var queries = new Mock<IViwQueries>(MockBehavior.Strict);
+        queries.Setup(x => x.GoalkeepersAsync(It.Is<PlayerResultsRequest>(request =>
+            request.EditionId == editionId && request.Page == 2 && request.PageSize == 5), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(page);
+        using var factory = Factory(queries);
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync($"/api/v1/players/goalkeepers?editionId={editionId:D}&page=2&pageSize=5");
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var result = (await response.Content.ReadFromJsonAsync<PageResponse<GoalkeeperRankingResponse>>()).ShouldNotBeNull();
+        result.TotalCount.ShouldBe(6);
+        result.Page.ShouldBe(2);
+        queries.VerifyAll();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Player_connections_endpoint_returns_rankings_or_not_found(bool exists)
+    {
+        var opponent = new PlayerConnectionResponse(new(Guid.NewGuid(), "adversario", "Adversário", null), 3, null);
+        var rankings = new PlayerConnectionsResponse([opponent], [opponent], [], []);
+        var queries = new Mock<IViwQueries>(MockBehavior.Strict);
+        queries.Setup(x => x.PlayerConnectionsAsync("jogador", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(exists ? rankings : null);
+        using var factory = Factory(queries);
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/api/v1/players/jogador/connections");
+        response.StatusCode.ShouldBe(exists ? HttpStatusCode.OK : HttpStatusCode.NotFound);
+        if (exists)
+        {
+            var result = (await response.Content.ReadFromJsonAsync<PlayerConnectionsResponse>()).ShouldNotBeNull();
+            result.Opponents.Single().ShouldBe(opponent);
+            result.Wins.Single().Matches.ShouldBe(3);
+            result.Losses.ShouldBeEmpty();
+        }
+        else
+            (await response.Content.ReadFromJsonAsync<ProblemDetails>())!.Status.ShouldBe(404);
+        queries.VerifyAll();
+    }
+
     [Theory]
     [InlineData(true, true)]
     [InlineData(false, true)]
@@ -61,6 +108,7 @@ public sealed class ReadApiTests
     [InlineData("/api/v1/championships/test/matches?status=999")]
     [InlineData("/api/v1/championships/test/matches?teamId=invalid")]
     [InlineData("/api/v1/players?pageSize=0")]
+    [InlineData("/api/v1/players/goalkeepers?pageSize=0")]
     public async Task Invalid_query_returns_validation_problem_without_querying_database(string url)
     {
         // Arrange

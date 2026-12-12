@@ -58,11 +58,13 @@ export class Workspace implements OnInit, OnDestroy {
     createCoach() { return this.run(() => this.api.change('POST', 'admin/coaches', this.personForm), 'Técnico cadastrado.'); }
     async findTargets(coaches = false) {
         const request = ++this.targetGeneration; const edition = this.editionId; const scoped = this.section() === 'awards' && !coaches;
+        const matchScoped = scoped && this.definition()?.scope === 'Match'; const matchId = this.awardForm.matchId;
         this.error.set(''); this.targets.set([]); this.target = null;
         if (scoped && !edition) return;
+        if (matchScoped && !matchId) { this.error.set('Selecione a partida antes de buscar o destinatário.'); return; }
         try {
-            if(scoped){const p=await this.api.get<Page<Source>>('admin/sources?editionId='+edition+'&search='+encodeURIComponent(this.targetSearch));
-                if(request===this.targetGeneration && edition===this.editionId)this.targets.set(p.items.map(x=>({id:x.id,name:x.name,slug:'',imageId:null,version:x.version})));return;}
+            if(scoped){const p=await this.api.get<Page<Source>>('admin/sources?editionId='+edition+'&search='+encodeURIComponent(this.targetSearch)+(matchScoped?'&matchId='+encodeURIComponent(matchId):''));
+                if(request===this.targetGeneration && edition===this.editionId && (!matchScoped || matchId===this.awardForm.matchId))this.targets.set(p.items.map(x=>({id:x.id,name:x.name,slug:'',imageId:null,version:x.version})));return;}
             const p = await this.api.get<Page<Person>>('admin/' + (coaches ? 'coaches' : 'players') + '?search=' + encodeURIComponent(this.targetSearch) + (scoped ? '&editionId=' + encodeURIComponent(edition) : ''));
             if (request !== this.targetGeneration || edition !== this.editionId) return; this.targets.set(p.items);
         } catch (e) { if (request === this.targetGeneration) this.error.set(message(e)); }
@@ -70,7 +72,8 @@ export class Workspace implements OnInit, OnDestroy {
     chooseSource(s: Source) { this.clear(); this.source = s; this.targetSearch = ''; }
     link() { if (!this.source || !this.target) return; const s = this.source, t = this.target; return this.run(() => this.api.change('PUT', 'admin/sources/' + s.id + '/identity', { playerId: t.id, expectedLinkId: s.linkId, reason: this.reason }), 'Identidade atualizada. O vínculo anterior foi preservado no histórico.'); }
     definition() { return this.definitions().find(x => x.id === this.awardForm.definitionId); }
-    changeDefinition() { this.target = null; this.targets.set([]); this.awardForm.matchId = ''; this.awardForm.roundId = ''; }
+    changeMatch() { this.targetGeneration++; this.target = null; this.targets.set([]); }
+    changeDefinition() { this.changeMatch(); this.awardForm.matchId = ''; this.awardForm.roundId = ''; }
     async editAward(a: Award) {
         this.clear(); this.editingId = a.id; this.version = a.version; this.awardForm = { definitionId: a.definitionId, matchId: a.matchId ?? '', roundId: a.roundId ?? '', position: a.position ?? '', status: a.status };
         if (a.sourcePlayerId) { this.target = {id:a.sourcePlayerId,name:a.recipientName??'Jogador',slug:'',imageId:null,version:''}; }

@@ -8,20 +8,25 @@ namespace Viw.Mvc.Controllers;
 
 public sealed class StatisticsController(ViwApiClient api, SeoService seo) : PortalController(seo)
 {
-    private static readonly string[] HistoricalCategories = ["campanhas", "duplas", "trios", "ataques", "defesas", "sem-sofrer", "invencibilidade", "cartoes-equipes", "cartoes-jogadores", "artilheiros", "gols", "hat-tricks", "vitorias", "derrotas", "aproveitamento", "copas-gols", "copas-cartoes", "copas-artilheiros"];
+    private static readonly string[] HistoricalCategories = ["campanhas", "duplas", "trios", "ataques", "defesas", "sem-sofrer", "invencibilidade", "cartoes-equipes", "cartoes-jogadores", "artilheiros", "gols", "gols-por-jogo", "hat-tricks", "goleiros-menos-vazados", "goleiros-artilheiros", "vitorias", "derrotas", "aproveitamento", "copas-gols", "copas-cartoes", "copas-artilheiros", "goleadas"];
     /// <summary>Jogos com resultado exigidos para entrar no ranking de aproveitamento.</summary>
     public const int MinimumRateGames = 5;
 
     [HttpGet("/estatisticas")]
     [HttpGet("/estatisticas/{categoria}")]
-    public async Task<IActionResult> Historical(string? categoria, Guid? edicao, [StringLength(100)] string? busca, CancellationToken ct)
+    public async Task<IActionResult> Historical(string? categoria, Guid? edicao, [StringLength(100)] string? busca,
+        [RegularExpression("^(primeira-fase|mata-mata)$")] string? fase, CancellationToken ct)
     {
         categoria ??= "campanhas";
+        if (categoria == "jogos-cartoes")
+            return RedirectToAction(nameof(Historical), new { categoria = "copas-cartoes", edicao, busca });
+        if (categoria == "goleadas-mata-mata")
+            return RedirectToAction(nameof(Historical), new { categoria = "goleadas", edicao, busca, fase = "mata-mata" });
         if (!HistoricalCategories.Contains(categoria, StringComparer.Ordinal)) return Missing();
         busca = string.IsNullOrWhiteSpace(busca) ? null : busca.Trim();
         var editions = await ViwApiClient.CollectAsync(p => api.EditionsAsync(p, null, ct, 100));
         var selected = editions.Where(x => edicao == null || x.Id == edicao).ToArray();
-        var identities = categoria is "cartoes-jogadores" or "artilheiros" or "duplas" or "trios"
+        var identities = categoria is "cartoes-jogadores" or "artilheiros" or "duplas" or "trios" or "gols-por-jogo"
             ? await ViwApiClient.CollectAsync(p => api.PlayersAsync(p, null, null, ct, 100))
             : [];
         var identitiesById = identities.ToDictionary(x => x.Id);
@@ -35,6 +40,27 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
         var rows = new List<HistoricalStatisticsRow>();
         var linkedCards = new Dictionary<string, List<(EditionResponse Edition, PlayerStatisticsResponse Entry)>>(StringComparer.Ordinal);
         var playerResults = categoria is "vitorias" or "derrotas" or "aproveitamento" or "gols" or "hat-tricks";
+        var goalkeeperRanking = categoria is "goleiros-menos-vazados" or "goleiros-artilheiros";
+        if (goalkeeperRanking)
+        {
+            var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+            foreach (var entry in await ViwApiClient.CollectAsync(p => api.GoalkeepersAsync(p, edicao, ct)))
+            {
+                var stats = entry.Statistics;
+                if (stats.Editions.Count == 0) throw new InvalidDataException("Goleiro sem edição identificada.");
+                if (categoria == "goleiros-menos-vazados" ? stats.ScoredGames == 0 : stats.Goals == 0) continue;
+                var value = categoria == "goleiros-menos-vazados" ? (decimal)stats.GoalsAgainst / stats.ScoredGames : stats.Goals;
+                var metric = categoria == "goleiros-menos-vazados" ? value.ToString("0.00", culture) :
+                    stats.Goals == 1 ? "1 gol" : $"{stats.Goals} gols";
+                var cups = stats.Editions.Select(x => x.Name + " · " + x.Year).ToArray();
+                var linked = !string.IsNullOrEmpty(entry.Player.Slug);
+                rows.Add(new(entry.Player.Name, cups.Length == 1 ? cups[0] : $"{cups.Length} copas", stats.Editions[0].Id,
+                    linked ? PortalRoutes.Player(entry.Player.Slug) : null, string.Join(" ", cups), value, metric,
+                    SearchText: string.Join(" ", cups), Editions: cups.Length > 1 ? cups : null,
+                    AvatarKind: linked ? "players" : "sourceplayers", AvatarId: entry.Player.Id,
+                    TieBreak: categoria == "goleiros-menos-vazados" ? -stats.GoalsAgainst : 0, Goalkeeping: stats));
+            }
+        }
         if (playerResults)
         {
             var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
@@ -72,7 +98,7 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
                     Results: extra == null ? results : null, TieBreak: tieBreak, Extra: extra));
             }
         }
-        foreach (var edition in playerResults ? [] : selected)
+        foreach (var edition in playerResults || goalkeeperRanking ? [] : selected)
         {
             if (categoria is "cartoes-jogadores" or "artilheiros" or "copas-cartoes" or "copas-artilheiros")
             {
@@ -81,9 +107,15 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
                 {
                     if (players.Count > 0)
                     {
-                        var count = players.Count(x => x.Statistics.Goals > 0);
+                        var count = players.Where(x => x.Statistics.Goals > 0)
+                            .Select(x => string.IsNullOrEmpty(x.Player.Slug)
+                                ? "source:" + x.Player.Id.ToString("D")
+                                : "player:" + x.Player.Slug)
+                            .Distinct(StringComparer.Ordinal)
+                            .Count();
                         rows.Add(new(edition.Name, edition.Name + " · " + edition.Year, edition.Id,
-                            PortalRoutes.Cup(edition.Slug), "Cadastros com pelo menos um gol registrado", count, $"{count} jogadores"));
+                            PortalRoutes.Cup(edition.Slug), "Pessoas diferentes com pelo menos um gol registrado", count,
+                            count == 1 ? "1 jogador" : $"{count} jogadores"));
                     }
                     continue;
                 }
@@ -142,6 +174,63 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
                     rows.Add(new(edition.Name, edition.Name + " · " + edition.Year, edition.Id,
                         PortalRoutes.Cup(edition.Slug), $"{finished.Length} {(finished.Length == 1 ? "jogo finalizado" : "jogos finalizados")}", goals, $"{goals} gols",
                         FinishedGames: finished.Length));
+                }
+                continue;
+            }
+            if (categoria == "gols-por-jogo")
+            {
+                var matches = await ViwApiClient.CollectAsync(p =>
+                    api.MatchesAsync(edition.Slug, p, ct, status: MatchState.Finished, size: 100));
+                foreach (var batch in matches.Where(x => x.Status == "Finished").DistinctBy(x => x.Id).Chunk(6))
+                {
+                    var sheetsByMatch = await Task.WhenAll(batch.Select(async match =>
+                        (Match: match, Players: await ViwApiClient.CollectAsync(p =>
+                            api.MatchPlayersAsync(edition.Slug, match.Id, p, ct, 100)))));
+                    foreach (var (match, players) in sheetsByMatch)
+                    {
+                        var matchName = $"{match.Home?.Name ?? "Equipe não informada"} {match.HomeScore?.ToString() ?? "—"} x {match.AwayScore?.ToString() ?? "—"} {match.Away?.Name ?? "Equipe não informada"}";
+                        foreach (var player in players.Where(x => x.Goals >= 3))
+                        {
+                            var name = LinkedName(player.PlayerId, player.Name);
+                            rows.Add(new(name, edition.Name + " · " + edition.Year, edition.Id,
+                                player.PlayerId is { } id ? PortalRoutes.Player(id) : null, matchName,
+                                player.Goals!.Value, $"{player.Goals} gols", SearchText: player.Name, Partial: !player.IsComplete,
+                                AvatarKind: player.SourcePlayerId is not null ? "sourceplayers" : "players",
+                                AvatarId: player.SourcePlayerId ?? player.PlayerId,
+                                MatchName: matchName, MatchUrl: PortalRoutes.Match(edition.Slug, match.Id)));
+                        }
+                    }
+                }
+                continue;
+            }
+            if (categoria == "goleadas")
+            {
+                var matchOverview = ViwApiClient.Required(await api.CompetitionViewAsync(edition.Slug, ct));
+                var phases = matchOverview.Phases.OrderBy(x => x.Phase.SortOrder).ThenBy(x => x.Phase.Id).ToArray();
+                var phaseNames = phases.ToDictionary(x => x.Phase.Id, x => x.Phase.Name);
+                var firstPhaseId = phases.FirstOrDefault()?.Phase.Id;
+                var laterPhaseIds = phases.Skip(1).Select(x => x.Phase.Id).ToHashSet();
+                var matches = await ViwApiClient.CollectAsync(p =>
+                    api.MatchesAsync(edition.Slug, p, ct, status: MatchState.Finished, size: 100));
+                var phaseMatches = matches
+                    .DistinctBy(x => x.Id)
+                    .Where(x => x.Status == "Finished" && x.Home != null && x.Away != null &&
+                        (fase == null || fase == "primeira-fase" && x.PhaseId != null && x.PhaseId == firstPhaseId ||
+                            fase == "mata-mata" && x.PhaseId is { } id && laterPhaseIds.Contains(id)) &&
+                        x.HomeScore != null && x.AwayScore != null)
+                    .Select(match => (Name: match.PhaseId is { } id && phaseNames.TryGetValue(id, out var name)
+                        ? name : "Fase não informada", Match: match))
+                    .ToArray();
+
+                foreach (var item in phaseMatches)
+                {
+                    var match = item.Match;
+                    var margin = Math.Abs(match.HomeScore!.Value - match.AwayScore!.Value);
+                    if (margin < 4) continue;
+                    var score = $"{match.HomeScore} x {match.AwayScore}";
+                    rows.Add(new($"{match.Home!.Name} {score} {match.Away!.Name}",
+                        edition.Name + " · " + edition.Year, edition.Id, PortalRoutes.Match(edition.Slug, match.Id),
+                        item.Name, margin, $"{margin} gols de diferença", Phase: item.Name));
                 }
                 continue;
             }
@@ -295,15 +384,16 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
         var filtered = rows.Where(x => busca == null || x.Name.Contains(busca, StringComparison.OrdinalIgnoreCase) ||
             x.Edition.Contains(busca, StringComparison.OrdinalIgnoreCase) || x.Details.Contains(busca, StringComparison.OrdinalIgnoreCase) ||
             (x.SearchText?.Contains(busca, StringComparison.OrdinalIgnoreCase) ?? false));
-        var ordered = categoria == "defesas" ? filtered.OrderBy(x => x.Value) : filtered.OrderByDescending(x => x.Value);
+        var ordered = categoria is "defesas" or "goleiros-menos-vazados"
+            ? filtered.OrderBy(x => x.Value) : filtered.OrderByDescending(x => x.Value);
         var result = ordered.ThenByDescending(x => x.TieBreak)
             .ThenByDescending(x => x.Campaign is null ? 0 : 3L * x.Campaign.Wins + x.Campaign.Draws)
             .ThenByDescending(x => x.Campaign?.GoalsFor ?? 0)
             .ThenByDescending(x => x.Campaign is null ? 0 : x.Campaign.GoalsFor - x.Campaign.GoalsAgainst)
             .ThenBy(x => x.Name).ThenBy(x => x.Edition).ToArray();
-        return Page("Historical", new HistoricalStatisticsPage(categoria, editions, edicao, busca, result),
+        return Page("Historical", new HistoricalStatisticsPage(categoria, editions, edicao, busca, result, categoria == "goleadas" ? fase : null),
             "Estatísticas históricas · VIW", "Campanhas, artilharia, defesa e disciplina na história da VIW.",
-            categoria == "campanhas" ? "/estatisticas" : "/estatisticas/" + categoria, busca != null || edicao != null);
+            categoria == "campanhas" ? "/estatisticas" : "/estatisticas/" + categoria, busca != null || edicao != null || fase != null);
     }
 
     [HttpGet("/campeonatos/{slug}/estatisticas")]

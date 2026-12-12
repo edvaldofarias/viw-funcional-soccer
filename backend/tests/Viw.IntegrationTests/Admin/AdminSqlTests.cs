@@ -10,6 +10,31 @@ namespace Viw.IntegrationTests.Admin;
 public sealed class AdminSqlTests
 {
     [SqlServerFact]
+    public async Task Award_source_search_limits_to_match_teams_before_name_search()
+    {
+        await using var database=await SqlServerTestDatabase.CreateAsync();
+        var db=database.Context;var d=database.Data;var service=new AdminService(db);
+        var match=d.CreateMatch();
+        var third=TeamEntry.Create(d.Edition.Id,"fixture","third","Third");
+        var away=new SourcePlayer {EditionId=d.Edition.Id,Provider="fixture",ExternalId="away",OriginalName="Jorge"};
+        var outside=new SourcePlayer {EditionId=d.Edition.Id,Provider="fixture",ExternalId="outside",OriginalName="Jorge"};
+        db.AddRange(match,third,away,outside,
+            new PlayerRegistration {EditionId=d.Edition.Id,SourcePlayerId=d.SourcePlayer.Id,TeamEntryId=d.Home.Id},
+            new PlayerRegistration {EditionId=d.Edition.Id,SourcePlayerId=away.Id,TeamEntryId=d.Away.Id},
+            new PlayerRegistration {EditionId=d.Edition.Id,SourcePlayerId=outside.Id,TeamEntryId=third.Id});
+        await db.SaveChangesAsync();
+        var all=await service.SourcesAsync(d.Edition.Id,null,1,default,matchId:match.Id);
+        all.TotalCount.ShouldBe(2);
+        all.Items.Select(x=>x.Id).Order().ShouldBe(new[]{d.SourcePlayer.Id,away.Id}.Order());
+        var named=await service.SourcesAsync(d.Edition.Id,"Jorge",1,default,matchId:match.Id);
+        named.Items.Single().Id.ShouldBe(away.Id);named.TotalCount.ShouldBe(1);
+        (await service.SourcesAsync(d.Edition.Id,"Jorge",1,default)).TotalCount.ShouldBe(2);
+        var wrongEdition=await Should.ThrowAsync<AdminRuleException>(()=>service.SourcesAsync(d.OtherEdition.Id,null,1,default,matchId:match.Id));
+        wrongEdition.Status.ShouldBe(404);
+        var missing=await Should.ThrowAsync<AdminRuleException>(()=>service.SourcesAsync(d.Edition.Id,null,1,default,matchId:Guid.NewGuid()));
+        missing.Status.ShouldBe(404);
+    }
+    [SqlServerFact]
     public async Task Identity_lifecycle_preserves_sources_and_awards_and_enforces_one_per_cup()
     {
         await using var database = await SqlServerTestDatabase.CreateAsync();

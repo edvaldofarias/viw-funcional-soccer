@@ -37,10 +37,14 @@ public sealed class WikiController(ViwApiClient api, SeoService seo) : PortalCon
         var player = await api.PlayerAsync(slug, ct);
         if (player is null) return Missing();
         if (slug != player.Player.Slug) return RedirectPermanent(PortalRoutes.Player(player.Player.Slug));
-        var history = await ViwApiClient.CollectTableAsync(p => api.HistoryAsync(slug, p, ct));
+        var historyTask = ViwApiClient.CollectTableAsync(p => api.HistoryAsync(slug, p, ct));
+        var connectionsTask = api.PlayerConnectionsAsync(slug, ct);
+        await Task.WhenAll(historyTask, connectionsTask);
+        var history = await historyTask;
+        var connections = ViwApiClient.Required(await connectionsTask);
         var pager = new Pager(PortalRoutes.Player(player.Player.Slug), page, 20, history.TotalCount);
         if (page > pager.Pages) return Missing();
-        return Page("Player", new WikiPlayerPage(player, history, pager), $"{player.Player.Name} · Wiki VIW", $"A trajetória de {player.Player.Name} na VIW: equipes, participações e estatísticas registradas entre as copas.", pager.Url(page), entityType: "ProfilePage");
+        return Page("Player", new WikiPlayerPage(player, history, connections, pager), $"{player.Player.Name} · Wiki VIW", $"A trajetória de {player.Player.Name} na VIW: equipes, participações e estatísticas registradas entre as copas.", pager.Url(page), entityType: "ProfilePage");
     }
     [HttpGet("/wiki/campeonatos/{slug}")]
     public async Task<IActionResult> Championship(string slug, CancellationToken ct)

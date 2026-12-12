@@ -135,7 +135,7 @@
                     <option value="Revoked">Revogado</option>
                 </select></label>
             @if(definition()?.scope==='Match'){<label>Partida<select class="form-select" name="matchId"
-                    [(ngModel)]="awardForm.matchId" required>
+                    [(ngModel)]="awardForm.matchId" (ngModelChange)="changeMatch()" required>
                     <option value="">Selecione</option>@for(m of matches();track m.id){<option [value]="m.id">{{m.name}}
                     </option>}
                 </select></label>}

@@ -42,6 +42,32 @@ describe('Destinatários da premiação',()=>{
   await workspace.findTargets();
   expect(api.get).toHaveBeenCalledWith('admin/players?search=Edvaldo');
  });
+ it('restringe a busca às equipes da partida selecionada',async()=>{
+  const {workspace,api}=setup();workspace.section.set('awards');workspace.editionId='copa';
+  workspace.definitions.set([{id:'craque',code:'match-star',name:'Craque',scope:'Match',recipientKind:'Player'}]);
+  workspace.awardForm.definitionId='craque';workspace.awardForm.matchId='partida';workspace.targetSearch='Jorge';
+  api.get.mockResolvedValue({items:[{id:'jogador',name:'Jorge',version:''}]});
+  await workspace.findTargets();
+  expect(api.get).toHaveBeenCalledWith('admin/sources?editionId=copa&search=Jorge&matchId=partida');
+  expect(workspace.targets().map(x=>x.id)).toEqual(['jogador']);
+ });
+ it('exige partida antes da busca de craque',async()=>{
+  const {workspace,api}=setup();workspace.section.set('awards');workspace.editionId='copa';
+  workspace.definitions.set([{id:'craque',code:'match-star',name:'Craque',scope:'Match',recipientKind:'Player'}]);
+  workspace.awardForm.definitionId='craque';await workspace.findTargets();
+  expect(api.get).not.toHaveBeenCalled();expect(workspace.error()).toContain('Selecione a partida');
+ });
+ it.each(['partida','categoria'])('limpa destinatário e descarta busca pendente ao trocar %s',async(change)=>{
+  const {workspace,api}=setup();workspace.section.set('awards');workspace.editionId='copa';
+  workspace.definitions.set([{id:'craque',code:'match-star',name:'Craque',scope:'Match',recipientKind:'Player'}]);
+  workspace.awardForm.definitionId='craque';workspace.awardForm.matchId='antiga';
+  let resolve!:(value:unknown)=>void;api.get.mockReturnValue(new Promise(r=>resolve=r));
+  const request=workspace.findTargets();
+  workspace.target={id:'antigo',name:'Jorge',slug:'',imageId:null,version:''};
+  if(change==='partida'){workspace.awardForm.matchId='nova';workspace.changeMatch();}else{workspace.changeDefinition();}
+  resolve({items:[{id:'antigo',name:'Jorge',version:''}]});await request;
+  expect(workspace.targets()).toEqual([]);expect(workspace.target).toBeNull();
+ });
  it('descarta resultado antigo quando o campeonato muda',async()=>{
   const {workspace,api}=setup();workspace.section.set('awards');workspace.editionId='antiga';
   let resolve!:(value:unknown)=>void;api.get.mockReturnValue(new Promise(r=>resolve=r));

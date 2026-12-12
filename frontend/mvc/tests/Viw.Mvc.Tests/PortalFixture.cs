@@ -65,18 +65,24 @@ internal sealed class FixtureApi : HttpMessageHandler
     public RosterPlayerResponse[]? AwayRosterPlayers { get; set; }
     public MatchPlayerResponse[]? MatchPlayers { get; set; }
     public MatchResponse[]? MatchRows { get; set; }
+    public MatchResponse[]? PreviousEditionMatchRows { get; set; }
+    public CompetitionViewResponse? PreviousEditionOverview { get; set; }
+    public Dictionary<Guid, MatchPlayerResponse[]>? MatchPlayersByMatch { get; set; }
     public PlayerStatisticsResponse[]? PlayerStatisticsRows { get; set; }
     public PlayerStatisticsResponse[]? PreviousEditionPlayerStatisticsRows { get; set; }
     public TeamStatisticsResponse[]? TeamStatisticsRows { get; set; }
     public PlayerHistoryResponse[]? PlayerHistory { get; set; }
     public PlayerResponse[]? PlayerList { get; set; }
     public PlayerResultsRankingResponse[] PlayerResultsRows { get; set; } = [];
+    public GoalkeeperRankingResponse[] GoalkeeperRows { get; set; } = [];
     public Dictionary<string, PlayerDetailResponse>? PlayerDetails { get; set; }
     public Dictionary<string, PlayerHistoryResponse[]>? PlayerHistories { get; set; }
     public PlayerRecordsResponse? PlayerRecords { get; set; }
+    public PlayerConnectionsResponse? PlayerConnections { get; set; } = new([], [], [], []);
     public PlayerAwardResponse[] PlayerAwards { get; set; } = [];
     public PlayerResultsResponse? PlayerResults { get; set; } = new(0, 0, 0, 0);
     public PlayerPodiumResponse? PlayerPodium { get; set; } = new(0, 0, 0);
+    public GoalkeeperTotalsResponse? PlayerGoalkeeping { get; set; }
     public int? CupsPlayed { get; set; } = 1;
     public ConcurrentBag<string> Requests { get; } = [];
     private EditionResponse Edition => new(EditionId, Guid.Empty, Slug, "Copa de Teste", 2026, 2, Archived ? "Archived" : "Active", "America/Sao_Paulo", null, null);
@@ -108,12 +114,24 @@ internal sealed class FixtureApi : HttpMessageHandler
         HttpResponseMessage response;
         if (path == "/api/v1/championships")
         {
-            var editions = PreviousEditionPlayerStatisticsRows is null ? new[] { Edition } :
+            var editions = PreviousEditionPlayerStatisticsRows is null && PreviousEditionMatchRows is null ? new[] { Edition } :
                 [Edition, Edition with { Id = PreviousEditionId, Slug = PreviousSlug, Name = "Copa Anterior", Year = 2025 }];
             response = Paged(query.TryGetValue("year", out var year) ? editions.Where(x => x.Year.ToString() == year) : editions);
         }
         else if (PreviousEditionPlayerStatisticsRows is not null && path == "/api/v1/championships/" + PreviousSlug + "/statistics/players")
             response = Paged(PreviousEditionPlayerStatisticsRows);
+        else if (PreviousEditionPlayerStatisticsRows is not null && path == "/api/v1/championships/" + PreviousSlug + "/teams")
+            response = Paged(Array.Empty<TeamResponse>());
+        else if (PreviousEditionMatchRows is not null && path == "/api/v1/championships/" + PreviousSlug + "/overview")
+            response = Json(PreviousEditionOverview ?? new CompetitionViewResponse([], []));
+        else if (PreviousEditionMatchRows is not null && path == "/api/v1/championships/" + PreviousSlug + "/matches")
+            response = Paged(query.TryGetValue("status", out var previousStatus)
+                ? PreviousEditionMatchRows.Where(x => x.Status == previousStatus) : PreviousEditionMatchRows);
+        else if (MatchPlayersByMatch is not null && path.EndsWith("/players", StringComparison.Ordinal) &&
+            path.Contains("/matches/", StringComparison.Ordinal) &&
+            Guid.TryParse(path.Split('/')[^2], out var matchId) &&
+            MatchPlayersByMatch.TryGetValue(matchId, out var matchPlayers))
+            response = Paged(matchPlayers);
         else if (path == root) response = Json(Detail);
         else if (path == root + "/overview") response = Json(Overview ?? new CompetitionViewResponse([new PhaseTableResponse(new PhaseResponse(PhaseId, "Primeira fase", 1), [Game, Future], [new StandingRow(Home, 1, 1, 1, 0, 1, 0, 0, 0), new StandingRow(Away, 1, 1, 1, 0, 1, 0, 0, 0)], [])], [new StandingRow(Home, 1, null, 1, 0, 1, 0, 0, 0), new StandingRow(Away, 1, null, 1, 0, 1, 0, 0, 0)]));
         else if (path == root + "/teams") response = Paged(new[] { Home, Away });
@@ -140,11 +158,16 @@ internal sealed class FixtureApi : HttpMessageHandler
         else if (path == "/api/v1/players/results")
             response = Paged(query.TryGetValue("editionId", out var cup)
                 ? PlayerResultsRows.Where(x => x.Editions.Any(edition => edition.Id.ToString("D") == cup)) : PlayerResultsRows);
+        else if (path == "/api/v1/players/goalkeepers")
+            response = Paged(query.TryGetValue("editionId", out var goalkeeperCup)
+                ? GoalkeeperRows.Where(x => x.Statistics.Editions.Any(edition => edition.Id.ToString("D") == goalkeeperCup)) : GoalkeeperRows);
         else if (path == "/api/v1/players") response = Paged(PlayerList ?? new[] { Player });
+        else if (path.StartsWith("/api/v1/players/", StringComparison.Ordinal) && path.EndsWith("/connections", StringComparison.Ordinal))
+            response = PlayerConnections is null ? new HttpResponseMessage(HttpStatusCode.NotFound) : Json(PlayerConnections);
         else if (PlayerDetails?.FirstOrDefault(x => path == "/api/v1/players/" + x.Key) is { Value: not null } detail) response = Json(detail.Value);
         else if (PlayerHistories?.FirstOrDefault(x => path == "/api/v1/players/" + x.Key + "/history") is { Value: not null } history) response = Paged(history.Value);
         else if (path == "/api/v1/players/leo-reis") response = Json(new PlayerDetailResponse(Player, PlayerStats,
-            Records: PlayerRecords, Awards: PlayerAwards, Results: PlayerResults, CupsPlayed: CupsPlayed, Podium: PlayerPodium));
+            Records: PlayerRecords, Awards: PlayerAwards, Results: PlayerResults, CupsPlayed: CupsPlayed, Podium: PlayerPodium, Goalkeeping: PlayerGoalkeeping));
         else if (path == "/api/v1/players/by-id/" + PlayerId.ToString("D")) response = Json(Player);
         else if (path == "/api/v1/players/leo-reis/history") response = Paged(PlayerHistory ?? new[] { new PlayerHistoryResponse(Edition, Home, "Reis", DateTimeOffset.UtcNow, null) });
         else response = new HttpResponseMessage(HttpStatusCode.NotFound);

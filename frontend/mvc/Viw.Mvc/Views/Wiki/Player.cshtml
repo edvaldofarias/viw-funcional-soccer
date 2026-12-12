@@ -10,6 +10,11 @@
     var podium = Model.Player.Podium;
     var infoboxClass = "wiki-infobox" + (podium is { Titles: > 0 } ? " wiki-infobox-gold" :
         podium is { RunnersUp: > 0 } ? " wiki-infobox-silver" : podium is { ThirdPlaces: > 0 } ? " wiki-infobox-bronze" : "");
+    string CareerPosition(PlayerHistoryResponse entry) => entry.Position switch {
+        null or "Jogador de linha" => "Jogador de linha",
+        "Goleiro" => "Goleiro",
+        var position => $"{position} (jogador de linha)"
+    };
 }
 <section class="shell section">
     <nav class="breadcrumbs" aria-label="Caminho"><a href="/wiki">Wiki VIW</a><span>/</span><a
@@ -19,6 +24,7 @@
             <ol>
                 <li><a href="#carreira">Carreira</a></li>
                 <li><a href="#estatisticas">Estatísticas por campeonato</a></li>
+                <li><a href="#confrontos-companheiros">Confrontos e companheiros</a></li>
                 <li><a href="#marcas">Recordes e marcas</a></li>
                 @if (awards.Count > 0) { <li><a href="#premios-individuais">Prêmios individuais</a></li> }
                 <li><a href="#galeria">Galeria</a></li>
@@ -103,6 +109,7 @@
                                     semestre de @entry.Edition.Year</small>
                                     <div class="wiki-club"><viw-avatar kind="teams" entity-id="@(entry.Team.Id)" name="@(entry.Team.Name)" class="wiki-crest"></viw-avatar><h3><a href="@PortalRoutes.Team(entry.Edition.Slug, entry.Team.Id)">@entry.Team.Name</a></h3></div><a
                                     href="@PortalRoutes.Cup(entry.Edition.Slug)">@entry.Edition.Name</a>
+                                    <p><strong>Posição nesta copa:</strong> @CareerPosition(entry)</p>
                                     <p>@PortalFormat.Status(entry.Edition.Status) · Nome na origem: @entry.OriginalName</p>
                                 </article>
                             }
@@ -138,7 +145,7 @@
                                             <tr>
                                                 <th><a
                                                     href="@PortalRoutes.Team(entry.Edition.Slug, entry.Team.Id)">@entry.Team.Name</a><br /><small>@entry.Edition.Name
-                                                    · @entry.Edition.Year/@entry.Edition.Semester</small></th>
+                                                    · @entry.Edition.Year/@entry.Edition.Semester · @CareerPosition(entry)</small></th>
                                                     <td>@(s?.KnownAppearances.ToString() ?? "—")</td>
                                                     <td>@(result?.Wins.ToString() ?? "—")</td>
                                                     <td>@(result?.Draws.ToString() ?? "—")</td>
@@ -179,6 +186,11 @@
                                             vinculado uma única vez.</p>
                                             <h3>Disciplina</h3>
                                             <p>@stats.YellowCards cartões amarelos e @stats.RedCards cartões vermelhos registrados.</p>
+                                        </section>
+                                        <section id="confrontos-companheiros">
+                                            <h2>Confrontos e companheiros</h2>
+                                            <p>Partidas encerradas com participação confirmada dos dois jogadores. Súmulas incompletas ou ausentes podem deixar partidas de fora.</p>
+                                            <partial name="_PlayerConnections" model="Model.Connections" />
                                         </section>
                                         <section id="marcas">
                                             <h2>Recordes e marcas</h2>
@@ -225,6 +237,8 @@
                                                                 antigas podem não registrar esses eventos. Sem o total da origem, ou em edições em andamento, são
                                                                 contados os eventos das partidas encerradas. As duas fontes não são somadas.</li>
                                                             <li>Jogos e resultados da carreira contam cada partida uma vez, mesmo com mais de um cadastro vinculado. Copas disputadas contam edições distintas com inscrição, incluindo campeonatos em andamento. Jogos sem placar conhecido não são classificados como vitória, empate ou derrota.</li>
+                                                            <li>Confrontos e parcerias contam partidas distintas com participação confirmada de ambos e equipes identificadas. Vitórias e derrotas usam o placar antes dos pênaltis; empates e placares desconhecidos não entram nessas duas listas. Cadastros sem vínculo são apresentados separadamente por campeonato.</li>
+                                                            <li>A posição é definida para cada copa. Nos números de goleiro, gols sofridos e jogos sem sofrer gols são os da equipe na partida inteira, quando há participação confirmada e placar conhecido; o arquivo não informa minutos nem trocas de goleiro. Gols marcados usam registros das copas em que a posição era goleiro, mesmo sem presença confirmada.</li>
                                                             <li>Maior vitória e derrota usam a diferença de gols nos jogos com participação confirmada, sem pênaltis de desempate. Empates entre recordes são preservados.</li>
                                                             <li>Sequências seguem a ordem das datas pela carreira inteira, inclusive entre campeonatos. Empates e participação desconhecida interrompem a sequência; ausências confirmadas não contam como partidas do jogador. Datas ausentes ou coincidentes impedem confirmar a sequência.</li>
                                                             <li>Melhor e pior classificação usam a classificação geral final das equipes nas edições encerradas, com os mesmos critérios da página do campeonato. Posições desconhecidas não são inventadas.</li>

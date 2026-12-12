@@ -1,0 +1,25 @@
+@model PlayerConnectionResponse
+@{
+    var linked = !string.IsNullOrEmpty(Model.Player.Slug);
+}
+<li>
+    <div class="wiki-connection-person">
+        <viw-avatar kind="@(linked ? "players" : "sourceplayers")" entity-id="@Model.Player.Id"
+                    edition-id="@Model.Edition?.Id" name="@Model.Player.Name" class="avatar small"></viw-avatar>
+        <span>
+            @if (linked)
+            {
+                <a href="@PortalRoutes.Player(Model.Player.Slug)">@Model.Player.Name</a>
+            }
+            else
+            {
+                @Model.Player.Name
+            }
+            @if (Model.Edition is { } edition)
+            {
+                <span class="wiki-record-context">@edition.Name · @edition.Year/@edition.Semester</span>
+            }
+        </span>
+    </div>
+    <strong>@Model.Matches @(Model.Matches == 1 ? "vez" : "vezes")</strong>
+</li>

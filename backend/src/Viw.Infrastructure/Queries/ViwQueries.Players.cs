@@ -64,8 +64,9 @@ public sealed partial class ViwQueries
         var career = await PlayerCareerAsync(player.Id, ct);
         totals = totals with { KnownAppearances = career.Results.Played };
         var awards = await PlayerAwardsAsync(player, ct);
+        var goalkeeping = await GoalkeeperCareerAsync(player.Id, ct);
         return new(player, totals,names.SelectMany(x=>new[]{x.OriginalName,x.Nickname}).Where(x=>!string.IsNullOrWhiteSpace(x)).Select(x=>x!).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray(),
-            career.Records, awards, career.Results, career.CupsPlayed, career.Podium);
+            career.Records, awards, career.Results, career.CupsPlayed, career.Podium, goalkeeping);
     }
 
     public async Task<PageResponse<PlayerHistoryResponse>?> PlayerHistoryAsync(string slug, PageRequest request, CancellationToken ct)
@@ -82,7 +83,8 @@ public sealed partial class ViwQueries
             select new PlayerHistoryResponse(new EditionResponse(edition.Id, edition.CompetitionId, edition.Slug, edition.Name,
                 edition.Year, edition.Semester, edition.Status.ToString(), edition.TimeZoneId, edition.SourceImageAssetId, edition.SourceCoverAssetId),
                 new TeamResponse(team.Id, team.Name, team.OfficialImageId ?? team.SourceImageAssetId), source.OriginalName,
-                registration.ValidFrom, registration.ValidTo, source.SourceImageUrl, null, null);
+                registration.ValidFrom, registration.ValidTo, source.SourceImageUrl, null, null, null, null,
+                source.AssignedPosition ?? "Jogador de linha");
         var page = await PageAsync(query, request, ct);
         var editionIds = page.Items.Select(x => x.Edition.Id).Distinct().ToArray();
         var placements = await FinalPlacementsAsync(page.Items.Select(x => x.Edition), ct);

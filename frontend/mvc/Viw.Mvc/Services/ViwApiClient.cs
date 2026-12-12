@@ -36,7 +36,7 @@ public sealed class ViwApiClient(HttpClient http)
     public Task<PageResponse<MatchResponse>?> MatchesAsync(string slug, int page, CancellationToken ct, Guid? team = null, Guid? phase = null, Guid? round = null, MatchState? status = null, int size = CardPageSize) =>
         PageAsync<MatchResponse>(PathFor(slug) + "/matches", page, ct, new() { ["teamId"] = team?.ToString("D"), ["phaseId"] = phase?.ToString("D"), ["roundId"] = round?.ToString("D"), ["status"] = status?.ToString() }, size);
     public Task<MatchResponse?> MatchAsync(string slug, Guid id, CancellationToken ct) => ReadAsync<MatchResponse>($"{PathFor(slug)}/matches/{id:D}", ct);
-    public Task<PageResponse<MatchPlayerResponse>?> MatchPlayersAsync(string slug, Guid id, int page, CancellationToken ct) => PageAsync<MatchPlayerResponse>($"{PathFor(slug)}/matches/{id:D}/players", page, ct);
+    public Task<PageResponse<MatchPlayerResponse>?> MatchPlayersAsync(string slug, Guid id, int page, CancellationToken ct, int size = 20) => PageAsync<MatchPlayerResponse>($"{PathFor(slug)}/matches/{id:D}/players", page, ct, size: size);
     public Task<PageResponse<PlayerStatisticsResponse>?> PlayerStatsAsync(string slug, int page, CancellationToken ct) => PageAsync<PlayerStatisticsResponse>(PathFor(slug) + "/statistics/players", page, ct);
     public Task<PageResponse<TeamStatisticsResponse>?> TeamStatsAsync(string slug, int page, CancellationToken ct) => PageAsync<TeamStatisticsResponse>(PathFor(slug) + "/statistics/teams", page, ct);
     public Task<PageResponse<AwardResponse>?> AwardsAsync(string slug, int page, CancellationToken ct) => PageAsync<AwardResponse>(PathFor(slug) + "/awards", page, ct);
@@ -44,8 +44,12 @@ public sealed class ViwApiClient(HttpClient http)
         PageAsync<PlayerResponse>("api/v1/players", page, ct, new() { ["search"] = search, ["editionId"] = edition?.ToString("D") }, size);
     public Task<PlayerResponse?> PlayerByIdAsync(Guid id, CancellationToken ct) => ReadAsync<PlayerResponse>($"api/v1/players/by-id/{id:D}", ct);
     public Task<PlayerDetailResponse?> PlayerAsync(string slug, CancellationToken ct) => ReadAsync<PlayerDetailResponse>("api/v1/players/" + Uri.EscapeDataString(slug), ct);
+    public Task<PlayerConnectionsResponse?> PlayerConnectionsAsync(string slug, CancellationToken ct) =>
+        ReadAsync<PlayerConnectionsResponse>("api/v1/players/" + Uri.EscapeDataString(slug) + "/connections", ct);
     public Task<PageResponse<PlayerResultsRankingResponse>?> PlayerResultsAsync(int page, Guid? edition, CancellationToken ct) =>
         PageAsync<PlayerResultsRankingResponse>("api/v1/players/results", page, ct, new() { ["editionId"] = edition?.ToString("D") }, 100);
+    public Task<PageResponse<GoalkeeperRankingResponse>?> GoalkeepersAsync(int page, Guid? edition, CancellationToken ct) =>
+        PageAsync<GoalkeeperRankingResponse>("api/v1/players/goalkeepers", page, ct, new() { ["editionId"] = edition?.ToString("D") }, 100);
     public Task<PageResponse<PlayerHistoryResponse>?> HistoryAsync(string slug, int page, CancellationToken ct) => PageAsync<PlayerHistoryResponse>("api/v1/players/" + Uri.EscapeDataString(slug) + "/history", page, ct);
 
     public Task<CompetitionViewResponse?> CompetitionViewAsync(string slug,CancellationToken ct) => ReadAsync<CompetitionViewResponse>(PathFor(slug)+"/overview",ct);

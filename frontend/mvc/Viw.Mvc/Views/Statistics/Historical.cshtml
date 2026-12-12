@@ -6,19 +6,22 @@
         ("defesas", "Melhores defesas"), ("sem-sofrer", "Jogos sem sofrer gols"),
         ("invencibilidade", "Invencibilidade"), ("cartoes-equipes", "Cartões por equipe"),
         ("cartoes-jogadores", "Cartões por jogador"), ("artilheiros", "Artilheiros por copa"),
-        ("gols", "Mais gols"), ("hat-tricks", "Mais hat-tricks"),
+        ("gols", "Mais gols"), ("gols-por-jogo", "Mais gols em um jogo"), ("hat-tricks", "Mais hat-tricks"),
+        ("goleiros-menos-vazados", "Goleiros menos vazados"), ("goleiros-artilheiros", "Goleiros artilheiros"),
         ("vitorias", "Mais vitórias"), ("derrotas", "Mais derrotas"), ("aproveitamento", "Melhor aproveitamento"),
         ("copas-gols", "Copas com mais gols"), ("copas-cartoes", "Copas com mais cartões"),
-        ("copas-artilheiros", "Copas com mais jogadores marcando")
+        ("copas-artilheiros", "Copas com mais jogadores marcando"), ("goleadas", "Maiores goleadas")
     };
     var title = categories.Single(x => x.Id == Model.Category).Title;
     var path = Model.Category == "campanhas" ? "/estatisticas" : "/estatisticas/" + Model.Category;
     var cupRanking = Model.Category.StartsWith("copas-", StringComparison.Ordinal);
     var cardRanking = Model.Category is "copas-cartoes" or "cartoes-equipes" or "cartoes-jogadores";
+    var matchRanking = Model.Category == "goleadas";
     var teamPerformance = Model.Category is "ataques" or "defesas" or "sem-sofrer";
     var scorerCount = Model.Category == "duplas" ? 2 : Model.Category == "trios" ? 3 : 0;
     var resultRanking = Model.Category is "vitorias" or "derrotas" or "aproveitamento";
     var goalRanking = Model.Category is "gols" or "hat-tricks";
+    var goalkeeperRanking = Model.Category is "goleiros-menos-vazados" or "goleiros-artilheiros";
 }
 <section class="shell page-header">
     <p class="eyebrow">A HISTÓRIA EM NÚMEROS</p>
@@ -30,8 +33,11 @@
     <form class="filter-bar" method="get" action="@path">
         <div class="grow"><label for="busca">Pesquisar</label><input id="busca" name="busca" type="search" maxlength="100" value="@Model.Search" placeholder="Equipe, jogador ou copa" /></div>
         <div><label for="edicao">Campeonato</label><select id="edicao" name="edicao"><option value="">Todas as edições</option>@foreach (var cup in Model.Editions) { <option value="@cup.Id" selected="@(Model.EditionId == cup.Id)">@cup.Name · @cup.Year</option> }</select></div>
+        @if (matchRanking) {
+            <div><label for="fase">Fase</label><select id="fase" name="fase"><option value="">Todas as fases</option><option value="primeira-fase" selected="@(Model.PhaseFilter == "primeira-fase")">Primeira fase</option><option value="mata-mata" selected="@(Model.PhaseFilter == "mata-mata")">Mata-mata</option></select></div>
+        }
         <button class="button button-primary" type="submit">Buscar <span aria-hidden="true">↗</span></button>
-        @if (Model.Search != null || Model.EditionId != null) { <a class="text-link" href="@path">Limpar filtros</a> }
+        @if (Model.Search != null || Model.EditionId != null || Model.PhaseFilter != null) { <a class="text-link" href="@path">Limpar filtros</a> }
     </form>
     <div class="section-heading"><div><p class="eyebrow">ARQUIVO VIW</p><h2>@title</h2></div></div>
     <aside class="notice"><span class="notice-icon" aria-hidden="true">i</span><p>
@@ -45,13 +51,17 @@
             case "cartoes-equipes": <text>Totais da edição são usados quando o cadastro pertence a uma única equipe e as súmulas identificam os cadastros; caso contrário, usam-se as súmulas por equipe. Valores com atribuição incerta são indicados como parciais. Dados incompletos podem reduzir os totais.</text> break;
             case "cartoes-jogadores": <text>Jogadores unificados aparecem em uma única linha, somando os cartões de todas as copas; cadastros sem vínculo aparecem por edição. Jogos são as presenças confirmadas nas súmulas. Os agregados de edições encerradas substituem os cartões das súmulas quando disponíveis.</text> break;
             case "gols": <text>Gols registrados nas súmulas de partidas encerradas. Jogadores unificados somam todas as copas em uma única linha; cadastros sem vínculo aparecem por edição. A média usa os jogos com presença confirmada; em caso de empate, a maior média vem primeiro.</text> break;
+            case "gols-por-jogo": <text>Uma linha por jogador e partida encerrada com pelo menos 3 gols registrados, mesmo sem presença confirmada. Súmulas incompletas são sinalizadas e podem reduzir o total.</text> break;
             case "hat-tricks": <text>Hat-trick é marcar três ou mais gols na mesma partida encerrada. Jogadores unificados somam todas as copas em uma única linha; cadastros sem vínculo aparecem por edição. Em caso de empate, quem tem mais gols vem primeiro.</text> break;
+            case "goleiros-menos-vazados": <text>Ordenados pela menor média de gols sofridos por jogo, calculada dividindo os gols sofridos pelos jogos com placar conhecido. Em caso de empate, o menor total de gols sofridos vem primeiro. Considera partidas encerradas com participação confirmada nas copas em que foram cadastrados como goleiros. Os gols são os da equipe na partida inteira; não há registro de minutos ou trocas de goleiro. Súmulas ausentes podem deixar os totais incompletos.</text> break;
+            case "goleiros-artilheiros": <text>Gols registrados em partidas encerradas das copas em que o jogador foi cadastrado como goleiro, mesmo sem presença confirmada. A posição é definida por copa, não por partida. Jogadores unificados somam suas edições de goleiro; cadastros sem vínculo aparecem por edição. Súmulas ausentes podem deixar os totais incompletos.</text> break;
             case "vitorias": case "derrotas": <text>Resultados nos jogos encerrados com presença confirmada do jogador, sem contar pênaltis de desempate. Jogadores unificados somam todas as copas em uma única linha; cadastros sem vínculo aparecem por edição. Em caso de empate, o aproveitamento decide a ordem.</text> break;
             case "aproveitamento": <text>Aproveitamento é a parcela dos pontos disputados que o jogador conquistou: três por vitória e um por empate, nos jogos encerrados com presença confirmada, sem pênaltis. Entram jogadores com pelo menos @(Viw.Mvc.Controllers.StatisticsController.MinimumRateGames) jogos; em caso de empate, quem jogou mais vem primeiro. Jogadores unificados somam todas as copas; cadastros sem vínculo aparecem por edição.</text> break;
             case "artilheiros": <text>Todos os líderes empatados com gols registrados em cada edição; edições em andamento podem mudar.</text> break;
             case "copas-gols": <text>Jogos finalizados incluem partidas sem placar conhecido; a soma de gols usa apenas placares conhecidos, sem pênaltis. Edições sem placares conhecidos não aparecem.</text> break;
-            case "copas-cartoes": <text>Soma dos cartões por cadastro de jogador na edição, sem duplicar transferências. Em edições encerradas, agregados disponíveis substituem os dados das súmulas; registros ausentes podem reduzir o total.</text> break;
-            case "copas-artilheiros": <text>Quantidade de cadastros de jogadores com pelo menos um gol registrado na edição. Gols desconhecidos não são contabilizados; edições sem estatísticas não aparecem.</text> break;
+            case "copas-cartoes": <text>Soma dos cartões por cadastro de jogador na edição, sem duplicar transferências. Em edições encerradas, agregados disponíveis substituem os dados das súmulas; registros ausentes podem reduzir o total. Zero indica que nenhum cartão foi identificado nos dados disponíveis, não necessariamente que não houve cartões.</text> break;
+            case "copas-artilheiros": <text>Quantidade de pessoas diferentes com pelo menos um gol registrado na edição. Identidades unificadas são contadas uma vez; cadastros sem vínculo são contados individualmente.</text> break;
+            case "goleadas": <text>Partidas finalizadas com placar conhecido e diferença de pelo menos 4 gols, sem pênaltis de desempate. Mata-mata inclui todas as fases após a primeira cadastrada. Jogos sem fase identificada aparecem apenas em todas as fases.</text> break;
         }
     </p></aside>
     @if (Model.Rows.Count == 0) {
@@ -59,7 +69,41 @@
     } else {
         <p class="result-count">@Model.Rows.Count registros encontrados</p>
         <p class="result-count">Posições correspondem à ordem inicial com os filtros selecionados. Em estatísticas de equipes, empates usam pontos, gols pró e saldo.</p>
-        @if (Model.Category is "campanhas" or "invencibilidade") {
+        @if (matchRanking) {
+        <div class="table-wrap"><table>
+            <caption class="sr-only">@title</caption>
+            <thead><tr><th>Posição</th><th>Jogo</th><th>Campeonato</th><th>Fase</th><th class="numeric">Diferença</th></tr></thead>
+            <tbody>@foreach (var entry in Model.Rows.Select((row, index) => (row, index))) {
+                var row = entry.row;
+                <tr><td data-order="@(entry.index + 1)">@(entry.index + 1)º</td><td><a href="@row.Url">@row.Name</a></td><td><span class="person-link"><viw-avatar kind="editions" entity-id="@row.EditionId" name="@row.Edition" class="team-avatar small"></viw-avatar>@row.Edition</span></td><td>@row.Phase</td><td class="numeric strong" data-order="@row.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)">@row.Metric</td></tr>
+            }</tbody>
+        </table></div>
+        } else if (Model.Category == "gols-por-jogo") {
+        <div class="table-wrap"><table>
+            <caption class="sr-only">@title</caption>
+            <thead><tr><th>Posição</th><th>Jogador</th><th>Jogo</th><th>Campeonato</th><th class="numeric">Gols</th></tr></thead>
+            <tbody>@foreach (var entry in Model.Rows.Select((row, index) => (row, index))) {
+                var row = entry.row;
+                <tr><td data-order="@(entry.index + 1)">@(entry.index + 1)º</td><td>@if (row.Url != null) { <a class="person-link" href="@row.Url">@if (row.AvatarId != null) { <viw-avatar kind="@row.AvatarKind" entity-id="@row.AvatarId" edition-id="@row.EditionId" name="@row.Name" class="avatar small"></viw-avatar> }@row.Name</a> } else { <span class="person-link unlinked">@if (row.AvatarId != null) { <viw-avatar kind="@row.AvatarKind" entity-id="@row.AvatarId" edition-id="@row.EditionId" name="@row.Name" class="avatar small"></viw-avatar> }@row.Name</span> }</td><td><a href="@row.MatchUrl">@row.MatchName</a></td><td><span class="person-link"><viw-avatar kind="editions" entity-id="@row.EditionId" name="@row.Edition" class="team-avatar small"></viw-avatar>@row.Edition</span></td><td class="numeric strong" data-order="@row.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)">@row.Metric@if (row.Partial) { <span class="cell-note">Súmula incompleta</span> }</td></tr>
+            }</tbody>
+        </table></div>
+        } else if (goalkeeperRanking) {
+        <div class="table-wrap"><table>
+            <caption class="sr-only">@title</caption>
+            <thead><tr><th>Posição</th><th>Goleiro</th><th>Campeonato</th>@if (Model.Category == "goleiros-menos-vazados") { <th class="numeric">Jogos com placar</th><th class="numeric">Jogos sem sofrer gols</th><th class="numeric"><abbr title="Média de gols sofridos por jogo">Gols sofridos/jogo</abbr></th><th class="numeric">Gols sofridos</th> } else { <th class="numeric">Jogos</th><th class="numeric">Gols</th> }</tr></thead>
+            <tbody>@foreach (var entry in Model.Rows.Select((row, index) => (row, index))) {
+                var row = entry.row;
+                var stats = row.Goalkeeping!;
+                var photoEdition = row.AvatarKind == "sourceplayers" ? row.EditionId : (Guid?)null;
+                <tr>
+                    <td data-order="@(entry.index + 1)">@(entry.index + 1)º</td>
+                    <td>@if (row.Url != null) { <a class="person-link" href="@row.Url"><viw-avatar kind="@row.AvatarKind" entity-id="@row.AvatarId" edition-id="@photoEdition" name="@row.Name" class="avatar small"></viw-avatar>@row.Name</a> } else { <span class="person-link unlinked"><viw-avatar kind="@row.AvatarKind" entity-id="@row.AvatarId" edition-id="@photoEdition" name="@row.Name" class="avatar small"></viw-avatar>@row.Name</span> }</td>
+                    <td data-search="@(row.Editions == null ? null : string.Join(" ", row.Editions))">@if (row.Editions != null) { <span title="@string.Join(", ", row.Editions)">@row.Edition</span> } else { <span class="person-link"><viw-avatar kind="editions" entity-id="@row.EditionId" name="@row.Edition" class="team-avatar small"></viw-avatar>@row.Edition</span> }</td>
+                    @if (Model.Category == "goleiros-menos-vazados") { <td class="numeric">@stats.ScoredGames</td><td class="numeric">@stats.CleanSheets</td><td class="numeric strong" data-order="@row.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)">@row.Metric</td><td class="numeric">@stats.GoalsAgainst</td> } else { <td class="numeric">@stats.Played</td><td class="numeric strong" data-order="@row.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)">@row.Metric</td> }
+                </tr>
+            }</tbody>
+        </table></div>
+        } else if (Model.Category is "campanhas" or "invencibilidade") {
         <div class="table-wrap"><table>
             <caption class="sr-only">@title</caption>
             <thead><tr><th>Posição</th><th>Equipe</th><th>Campeonato</th><th class="numeric">Jogos</th><th class="numeric">Vitórias</th><th class="numeric">Empates</th><th class="numeric">Derrotas</th>@if (Model.Category == "campanhas") { <th class="numeric">Gols pró</th><th class="numeric">Gols contra</th><th class="numeric">Saldo</th><th class="numeric">Pontos</th> } else { <th class="numeric">Sequência invicta (jogos)</th> }</tr></thead>

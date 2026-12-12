@@ -1,12 +1,17 @@
 @model string
 @{
     var groups = new (string Title, (string Id, string Title)[] Categories)[] {
+        ("Geral", new[] {
+            ("goleadas", "Maiores goleadas")
+        }),
         ("Copas", new[] {
             ("copas-gols", "Copas com mais gols"), ("copas-cartoes", "Copas com mais cartões"),
             ("copas-artilheiros", "Copas com mais jogadores marcando")
         }),
         ("Jogadores", new[] {
-            ("artilheiros", "Artilheiros por copa"), ("gols", "Mais gols"), ("hat-tricks", "Mais hat-tricks"),
+            ("artilheiros", "Artilheiros por copa"), ("gols", "Mais gols"),
+            ("gols-por-jogo", "Mais gols em um jogo"), ("hat-tricks", "Mais hat-tricks"),
+            ("goleiros-menos-vazados", "Goleiros menos vazados"), ("goleiros-artilheiros", "Goleiros artilheiros"),
             ("duplas", "Duplas artilheiras"),
             ("trios", "Trios artilheiros"), ("vitorias", "Mais vitórias"), ("derrotas", "Mais derrotas"),
             ("aproveitamento", "Melhor aproveitamento"), ("cartoes-jogadores", "Cartões por jogador")

@@ -1,0 +1,45 @@
+@model PlayerConnectionsResponse
+@{
+    var rankings = new (string Label, IReadOnlyList<PlayerConnectionResponse> Items)[] {
+        ("Jogadores que mais enfrentou", Model.Opponents),
+        ("Jogadores que mais venceu", Model.Wins),
+        ("Jogadores para quem mais perdeu", Model.Losses),
+        ("Jogadores com quem mais jogou", Model.Teammates)
+    };
+}
+<div class="wiki-connections">
+    @foreach (var ranking in rankings)
+    {
+        <article>
+            <h3>@ranking.Label</h3>
+            @if (ranking.Items.Count == 0)
+            {
+                <p>Nenhum jogador registrado nesta lista.</p>
+            }
+            else
+            {
+                <ul class="wiki-connection-list">
+                    @foreach (var connection in ranking.Items.Take(3))
+                    {
+                        <partial name="_PlayerConnectionItem" model="connection" />
+                    }
+                </ul>
+                @if (ranking.Items.Count > 3)
+                {
+                    <details class="wiki-connection-more">
+                        <summary>
+                            <span class="wiki-more-closed">Ver mais <span class="sr-only">em @ranking.Label</span> (@(ranking.Items.Count - 3))</span>
+                            <span class="wiki-more-open">Ver menos <span class="sr-only">em @ranking.Label</span></span>
+                        </summary>
+                        <ul class="wiki-connection-list">
+                            @foreach (var connection in ranking.Items.Skip(3))
+                            {
+                                <partial name="_PlayerConnectionItem" model="connection" />
+                            }
+                        </ul>
+                    </details>
+                }
+            }
+        </article>
+    }
+</div>

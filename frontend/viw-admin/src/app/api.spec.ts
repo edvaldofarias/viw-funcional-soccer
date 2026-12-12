@@ -2,7 +2,8 @@ import { vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, HttpErrorResponse } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
-import { Api, message } from './api';
+import { Api, Choice, Source, message } from './api';
+import { Positions } from './positions';
 
 describe('Sessão do Admin',()=>{
  afterEach(()=>{try{TestBed.inject(HttpTestingController).verify();}finally{TestBed.resetTestingModule();}});
@@ -18,6 +19,22 @@ describe('Sessão do Admin',()=>{
   });
   expect((await result).map(row=>row.id)).toEqual(Array.from({length:101},(_,id)=>id));
  });
+  it('considera goleiros de páginas posteriores ao localizar equipes sem goleiro',async()=>{
+   const {http}=setup();const positions=TestBed.runInInjectionContext(()=>new Positions());
+   const first={id:'a',name:'Equipe A'},second={id:'b',name:'Equipe B'},missing={id:'c',name:'Equipe C'};
+   const source=(id:string,team:Choice):Source=>({id,editionId:'copa',name:id,playerId:null,playerName:null,linkId:null,position:'Goleiro',version:'v',teams:[team]});
+   const player={...source('Jogador C',missing),position:null};
+   positions.cup='copa';positions.teams.set([first,second,missing]);
+   const result=positions.withoutGoalkeeperChanged(true);
+   http.expectOne('/api/admin/sources?editionId=copa&goalkeepers=true&page=1&pageSize=100')
+    .flush({items:Array.from({length:30},(_,id)=>source('Goleiro '+id,first)),page:1,totalCount:31});
+   await vi.waitFor(()=>http.expectOne('/api/admin/sources?editionId=copa&goalkeepers=true&page=2&pageSize=100')
+    .flush({items:[source('Goleiro B',second)],page:2,totalCount:31}));
+   await vi.waitFor(()=>http.expectOne('/api/admin/sources?editionId=copa&goalkeepers=false&search=&page=1&pageSize=100')
+    .flush({items:[player],page:1,totalCount:1}));
+   await result;
+   expect(positions.visibleTeams()).toEqual([missing]);expect(positions.rows()).toEqual([player]);
+  });
  it('obtém token CSRF antes de enviar alteração, sem expor credencial em URL',async()=>{
   // Arrange
   const {api,http}=setup();

@@ -14,7 +14,7 @@ public static class PlayerBiography
     public static IReadOnlyList<string> Paragraphs(PlayerDetailResponse detail, IReadOnlyList<PlayerHistoryResponse> history)
     {
         var career = history.OrderBy(x => x.Edition.Year).ThenBy(x => x.Edition.Semester).ThenBy(x => x.ObservedFrom).ToArray();
-        string?[] paragraphs = [Introduction(detail.Player.Name, career), Totals(detail), Highlights(detail, career), CupByCup(career)];
+        string?[] paragraphs = [Introduction(detail.Player.Name, career), Totals(detail), Goalkeeping(detail), Highlights(detail, career), CupByCup(career)];
         return paragraphs.OfType<string>().ToArray();
     }
 
@@ -56,6 +56,26 @@ public static class PlayerBiography
         return text + (stats.YellowCards == 0 && stats.RedCards == 0
             ? " Não há cartões registrados."
             : $" Na disciplina, recebeu {Count(stats.YellowCards, "cartão amarelo", "cartões amarelos")} e {Count(stats.RedCards, "vermelho", "vermelhos")}.");
+    }
+
+    private static string? Goalkeeping(PlayerDetailResponse detail)
+    {
+        if (detail.Goalkeeping is not { } stats) return null;
+        var cups = stats.Editions.Reverse().Select(In).ToArray();
+        if (cups.Length == 0) throw new InvalidDataException("Goleiro sem edição identificada.");
+        var text = $"No arquivo, está identificado como goleiro {Join(cups)}.";
+        if (stats.ScoredGames > 0)
+        {
+            var percentage = 100m * stats.CleanSheets / stats.ScoredGames;
+            text += $" Em {Count(stats.ScoredGames, "jogo", "jogos")} com participação confirmada e placar conhecido, " +
+                $"suas equipes sofreram {Count(stats.GoalsAgainst, "gol", "gols")}; " +
+                $"{(stats.CleanSheets == 0 ? "não houve jogo" : "houve " + Count(stats.CleanSheets, "jogo", "jogos"))} " +
+                $"sem sofrer gols ({percentage.ToString("0.0", Culture)}%).";
+        }
+        else text += " Ainda não há jogos com participação confirmada e placar conhecido nessas edições.";
+        if (stats.Goals > 0)
+            text += $" Nessas edições, marcou {Count(stats.Goals, "gol", "gols")} em partidas encerradas.";
+        return text;
     }
 
     private static string? Highlights(PlayerDetailResponse detail, PlayerHistoryResponse[] career)

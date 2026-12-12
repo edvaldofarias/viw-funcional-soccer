@@ -475,6 +475,65 @@ public sealed class PortalTests
     }
 
     [Fact]
+    public async Task Wiki_connections_keep_all_ties_accessible_after_the_first_three()
+    {
+        await using var fixture = new PortalFixture();
+        var edition = new EditionResponse(FixtureApi.EditionId, Guid.Empty, FixtureApi.Slug,
+            "Copa de Teste", 2026, 2, "Active", "UTC", null, null);
+        var opponents = Enumerable.Range(1, 10).Select(i =>
+            new PlayerConnectionResponse(new(Guid.NewGuid(), $"jogador-{i:D2}", $"Jogador {i:D2}", null), 5, null)).ToArray();
+        var unlinkedId = Guid.NewGuid();
+        var teammate = new PlayerConnectionResponse(new(unlinkedId, "", "Sem vínculo", null), 1, edition);
+        fixture.Api.PlayerConnections = new(opponents, [opponents[0]], [], [teammate]);
+        using var client = fixture.CreateClient();
+
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync("/wiki/jogadores/leo-reis"));
+        var section = Regex.Match(html, """<section id="confrontos-companheiros">[\s\S]*?</section>""").Value;
+        var cards = Regex.Matches(section, """<article>[\s\S]*?</article>""").Select(x => x.Value).ToArray();
+        cards.Length.ShouldBe(4);
+        cards[0].ShouldContain("Jogadores que mais enfrentou");
+        cards[1].ShouldContain("Jogadores que mais venceu");
+        cards[2].ShouldContain("Jogadores para quem mais perdeu");
+        cards[3].ShouldContain("Jogadores com quem mais jogou");
+        html.ShouldContain("href=\"#confrontos-companheiros\"");
+        var details = Regex.Match(cards[0], """<details class="wiki-connection-more">[\s\S]*?</details>""").Value;
+        details.ShouldContain("Ver mais");
+        details.ShouldContain("(7)");
+        details.ShouldContain("Ver menos");
+        var visible = cards[0][..cards[0].IndexOf("<details", StringComparison.Ordinal)];
+        for (var i = 1; i <= 3; i++)
+        {
+            visible.ShouldContain($"Jogador {i:D2}");
+            details.ShouldNotContain($"Jogador {i:D2}");
+        }
+        for (var i = 4; i <= 10; i++)
+        {
+            visible.ShouldNotContain($"Jogador {i:D2}");
+            details.ShouldContain($"Jogador {i:D2}");
+        }
+        cards[0].ShouldContain("href=\"/wiki/jogadores/jogador-01\"");
+        cards[0].ShouldContain("5 vezes");
+        cards[1].ShouldNotContain("<details");
+        cards[2].ShouldContain("Nenhum jogador registrado nesta lista.");
+        cards[3].ShouldContain("Sem vínculo");
+        cards[3].ShouldContain("Copa de Teste · 2026/2");
+        cards[3].ShouldContain($"/imagens/sourceplayers/{unlinkedId:D}?editionId={FixtureApi.EditionId:D}");
+        cards[3].ShouldContain("1 vez");
+        cards[3].ShouldNotContain("/wiki/jogadores/");
+        fixture.Api.Requests.ShouldContain("/api/v1/players/leo-reis/connections");
+    }
+
+    [Fact]
+    public async Task Wiki_does_not_replace_missing_connections_with_empty_success()
+    {
+        await using var fixture = new PortalFixture();
+        fixture.Api.PlayerConnections = null;
+        using var client = fixture.CreateClient();
+        using var response = await client.GetAsync("/wiki/jogadores/leo-reis");
+        response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+    }
+
+    [Fact]
     public async Task Wiki_infobox_uses_global_cups_games_cards_and_results_independently_of_history_page()
     {
         // Arrange
@@ -551,6 +610,67 @@ public sealed class PortalTests
             "Na Copa do Nordeste (2023), defendeu Sport: 9 jogos e 16 gols, com o vice-campeonato. Em La Liga (2024), jogou por Aurora: 7 jogos e 3 gols, com o título. No Campeonato Italiano (2026), representou Lazio: 2 jogos e nenhum gol (campeonato em andamento)."
         ]);
         html.ShouldContain("<strong>Léo Reis</strong> é um jogador");
+    }
+
+    [Fact]
+    public async Task Wiki_distinguishes_goalkeeper_editions_and_describes_only_their_recorded_performance()
+    {
+        await using var fixture = new PortalFixture();
+        var goalkeeperCup = new EditionResponse(FixtureApi.PreviousEditionId, Guid.Empty, FixtureApi.PreviousSlug,
+            "Campeonato Italiano", 2025, 2, "Archived", "UTC", null, null);
+        var fieldCup = goalkeeperCup with { Id = FixtureApi.EditionId, Slug = FixtureApi.Slug, Name = "Copa do Mundo", Year = 2026, Semester = 1 };
+        var otherFieldCup = fieldCup with { Id = Guid.NewGuid(), Slug = "outra-copa", Name = "Outra Copa", Semester = 2 };
+        fixture.Api.PlayerHistory =
+        [
+            new(otherFieldCup, new(Guid.NewGuid(), "Portugal", null), "Reis", DateTimeOffset.UtcNow, null),
+            new(fieldCup, new(FixtureApi.HomeId, "Brasil", null), "Reis", DateTimeOffset.UtcNow, null, Position: "Atacante"),
+            new(goalkeeperCup, new(FixtureApi.AwayId, "Lecce", null), "Reis", DateTimeOffset.UtcNow, null, Position: "Goleiro")
+        ];
+        fixture.Api.PlayerGoalkeeping = new([goalkeeperCup], 7, 6, 2, 12, 1);
+        using var client = fixture.CreateClient();
+
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync("/wiki/jogadores/leo-reis"));
+        var career = Regex.Match(html, """<section id="carreira">[\s\S]*?</section>""").Value;
+        var passages = Regex.Matches(career, """<article>[\s\S]*?</article>""").Select(x => x.Value).ToArray();
+        var goaliePassage = passages.Single(x => x.Contains("Lecce", StringComparison.Ordinal));
+        var fieldPassage = passages.Single(x => x.Contains("Brasil", StringComparison.Ordinal));
+        var otherFieldPassage = passages.Single(x => x.Contains("Portugal", StringComparison.Ordinal));
+        goaliePassage.ShouldContain("Campeonato Italiano");
+        goaliePassage.ShouldContain("Posição nesta copa:</strong> Goleiro");
+        fieldPassage.ShouldContain("Copa do Mundo");
+        fieldPassage.ShouldContain("Posição nesta copa:</strong> Atacante (jogador de linha)");
+        otherFieldPassage.ShouldContain("Posição nesta copa:</strong> Jogador de linha");
+        html.ShouldContain("No arquivo, está identificado como goleiro no Campeonato Italiano (2025).");
+        html.ShouldContain("6 jogos com participação confirmada e placar conhecido");
+        html.ShouldContain("suas equipes sofreram 12 gols");
+        html.ShouldContain("2 jogos sem sofrer gols (33,3%)");
+        html.ShouldContain("Nessas edições, marcou 1 gol em partidas encerradas.");
+        html.ShouldContain("o arquivo não informa minutos nem trocas de goleiro");
+    }
+
+    [Fact]
+    public void Goalkeeper_biography_does_not_invent_performance_without_recorded_games()
+    {
+        var edition = new EditionResponse(FixtureApi.EditionId, Guid.Empty, FixtureApi.Slug,
+            "Copa de Teste", 2026, 1, "Active", "UTC", null, null);
+        var player = new PlayerDetailResponse(new(FixtureApi.PlayerId, "ana", "Ana", null), new(0, 0, 0, 0, 0, 0),
+            Goalkeeping: new([edition], 0, 0, 0, 0, 0));
+        var biography = PlayerBiography.Paragraphs(player, []);
+        biography.ShouldContain(x => x.Contains("identificado como goleiro na Copa de Teste (2026)", StringComparison.Ordinal) &&
+            x.Contains("Ainda não há jogos com participação confirmada e placar conhecido", StringComparison.Ordinal));
+        biography.ShouldNotContain(x => x.Contains("sofreram", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(0, "não houve jogo sem sofrer gols")]
+    [InlineData(1, "houve 1 jogo sem sofrer gols")]
+    public void Goalkeeper_biography_uses_the_correct_singular_wording(int cleanSheets, string expected)
+    {
+        var edition = new EditionResponse(FixtureApi.EditionId, Guid.Empty, FixtureApi.Slug,
+            "Copa de Teste", 2026, 1, "Active", "UTC", null, null);
+        var player = new PlayerDetailResponse(new(FixtureApi.PlayerId, "ana", "Ana", null), new(0, 0, 0, 0, 0, 0),
+            Goalkeeping: new([edition], 1, 1, cleanSheets, 0, 0));
+        PlayerBiography.Paragraphs(player, []).ShouldContain(x => x.Contains(expected, StringComparison.Ordinal));
     }
 
     [Fact]

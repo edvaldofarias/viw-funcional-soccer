@@ -101,9 +101,11 @@ public sealed record PlayerDisciplineResponse(long YellowCards, long RedCards);
 /// <param name="Results">Jogos e resultados de toda a carreira, contando cada partida uma vez.</param>
 /// <param name="CupsPlayed">Quantidade de edições distintas com inscrição vinculada, incluindo campeonatos em andamento.</param>
 /// <param name="Podium">Títulos, vices e terceiros nas classificações finais das edições encerradas, contando uma conquista por edição.</param>
+/// <param name="Goalkeeping">Totais das edições em que o cadastro foi definido como goleiro; null se não há essa posição vinculada.</param>
 public sealed record PlayerDetailResponse(PlayerResponse Player, PlayerTotalsResponse Statistics,
     IReadOnlyList<string>? Aliases = null, PlayerRecordsResponse? Records = null, IReadOnlyList<PlayerAwardResponse>? Awards = null,
-    PlayerResultsResponse? Results = null, int? CupsPlayed = null, PlayerPodiumResponse? Podium = null);
+    PlayerResultsResponse? Results = null, int? CupsPlayed = null, PlayerPodiumResponse? Podium = null,
+    GoalkeeperTotalsResponse? Goalkeeping = null);
 
 /// <summary>Conquistas finais da carreira; cada edição encerrada conta pela melhor colocação entre as equipes vinculadas.</summary>
 public sealed record PlayerPodiumResponse(int Titles, int RunnersUp, int ThirdPlaces);
@@ -114,6 +116,36 @@ public sealed record PlayerPodiumResponse(int Titles, int RunnersUp, int ThirdPl
 /// <param name="Draws">Empates nos jogos com placar conhecido, sem pênaltis de desempate.</param>
 /// <param name="Losses">Derrotas nos jogos com placar conhecido, sem pênaltis de desempate.</param>
 public sealed record PlayerResultsResponse(long Played, int Wins, int Draws, int Losses);
+
+/// <summary>Totais nas edições em que o cadastro foi definido como goleiro; gols sofridos são da equipe durante a partida inteira.</summary>
+/// <param name="Editions">Edições consideradas, da mais recente para a mais antiga.</param>
+/// <param name="Played">Partidas encerradas com participação confirmada, inclusive sem placar conhecido.</param>
+/// <param name="ScoredGames">Partidas com participação confirmada, equipes identificadas e placar conhecido.</param>
+/// <param name="CleanSheets">Partidas com placar conhecido em que a equipe não sofreu gols.</param>
+/// <param name="GoalsAgainst">Gols sofridos pelas equipes nas partidas com placar conhecido, sem pênaltis de desempate.</param>
+/// <param name="Goals">Gols registrados nas edições de goleiro, inclusive em partidas com presença desconhecida.</param>
+public sealed record GoalkeeperTotalsResponse(IReadOnlyList<EditionResponse> Editions, long Played,
+    long ScoredGames, long CleanSheets, long GoalsAgainst, long Goals);
+
+/// <summary>Identidade e totais usados nos rankings históricos de goleiros.</summary>
+/// <param name="Player">Identidade canônica com slug ou cadastro da edição sem vínculo com slug vazio.</param>
+/// <param name="Statistics">Totais apenas nas edições em que o cadastro foi definido como goleiro.</param>
+public sealed record GoalkeeperRankingResponse(PlayerResponse Player, GoalkeeperTotalsResponse Statistics);
+
+/// <summary>Jogador e quantidade de partidas que atendem ao critério de um ranking de relações.</summary>
+/// <param name="Player">Identidade canônica com slug, ou cadastro da edição com slug vazio quando não houver vínculo ativo.</param>
+/// <param name="Matches">Partidas distintas registradas para o critério do ranking.</param>
+/// <param name="Edition">Edição do cadastro sem vínculo; null para uma identidade canônica.</param>
+public sealed record PlayerConnectionResponse(PlayerResponse Player, int Matches, EditionResponse? Edition);
+
+/// <summary>Confrontos, resultados contra adversários e parcerias de toda a carreira vinculada.</summary>
+/// <param name="Opponents">Jogadores enfrentados, por quantidade de confrontos.</param>
+/// <param name="Wins">Adversários vencidos, por quantidade de vitórias.</param>
+/// <param name="Losses">Adversários para quem perdeu, por quantidade de derrotas.</param>
+/// <param name="Teammates">Jogadores da mesma equipe, por quantidade de partidas juntos.</param>
+public sealed record PlayerConnectionsResponse(IReadOnlyList<PlayerConnectionResponse> Opponents,
+    IReadOnlyList<PlayerConnectionResponse> Wins, IReadOnlyList<PlayerConnectionResponse> Losses,
+    IReadOnlyList<PlayerConnectionResponse> Teammates);
 
 /// <summary>Resultados e gols acumulados de uma identidade unificada ou de um cadastro sem vínculo, para rankings entre jogadores.</summary>
 /// <param name="Player">Identidade canônica, com slug da Wiki, ou cadastro da edição sem vínculo, com slug vazio.</param>
@@ -141,10 +173,11 @@ public sealed record PlayerStatisticsResponse(PlayerResponse Player, PlayerTotal
 /// <param name="Results">Resultados nos jogos com presença conhecida do jogador.</param>
 /// <param name="Discipline">Cartões da edição inteira; repetidos nas inscrições quando há mais de uma equipe na mesma edição.</param>
 /// <param name="FinalPosition">Classificação geral final da equipe em uma edição encerrada; null se ainda não encerrada ou desconhecida.</param>
+/// <param name="Position">Posição definida para o cadastro nesta edição; sem definição, jogador de linha.</param>
 public sealed record PlayerHistoryResponse(EditionResponse Edition, TeamResponse Team, string OriginalName,
     DateTimeOffset ObservedFrom, DateTimeOffset? ObservedUntil,
     string? ImageUrl = null, PlayerTotalsResponse? Statistics = null, TeamStatisticsResponse? Results = null,
-    PlayerDisciplineResponse? Discipline = null, int? FinalPosition = null);
+    PlayerDisciplineResponse? Discipline = null, int? FinalPosition = null, string? Position = null);
 
 /// <summary>Jogador e dados da inscrição observada na equipe.</summary>
 /// <param name="Player">Cadastro original da edição; o slug aponta para a Wiki quando há identidade vinculada.</param>

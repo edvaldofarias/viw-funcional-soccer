@@ -7,8 +7,12 @@ namespace Viw.Mvc.Tests;
 public sealed class HistoricalStatisticsTests
 {
     [Theory]
+    [InlineData("/estatisticas/goleadas", "Geral", "goleadas")]
+    [InlineData("/estatisticas/copas-artilheiros", "Copas", "copas-gols,copas-cartoes,copas-artilheiros")]
     [InlineData("/estatisticas/copas-cartoes", "Copas", "copas-gols,copas-cartoes,copas-artilheiros")]
-    [InlineData("/estatisticas/trios", "Jogadores", "artilheiros,gols,hat-tricks,duplas,trios,vitorias,derrotas,aproveitamento,cartoes-jogadores")]
+    [InlineData("/estatisticas/trios", "Jogadores", "artilheiros,gols,gols-por-jogo,hat-tricks,goleiros-menos-vazados,goleiros-artilheiros,duplas,trios,vitorias,derrotas,aproveitamento,cartoes-jogadores")]
+    [InlineData("/estatisticas/gols-por-jogo", "Jogadores", "artilheiros,gols,gols-por-jogo,hat-tricks,goleiros-menos-vazados,goleiros-artilheiros,duplas,trios,vitorias,derrotas,aproveitamento,cartoes-jogadores")]
+    [InlineData("/estatisticas/goleiros-menos-vazados", "Jogadores", "artilheiros,gols,gols-por-jogo,hat-tricks,goleiros-menos-vazados,goleiros-artilheiros,duplas,trios,vitorias,derrotas,aproveitamento,cartoes-jogadores")]
     [InlineData("/estatisticas", "Times", "campanhas,ataques,defesas,sem-sofrer,invencibilidade,cartoes-equipes")]
     public async Task Historical_navigation_switches_groups_and_lists_only_the_active_group_categories(
         string path, string group, string categories)
@@ -18,8 +22,8 @@ public sealed class HistoricalStatisticsTests
         var html = WebUtility.HtmlDecode(await client.GetStringAsync(path));
         string Href(string id) => id == "campanhas" ? "/estatisticas" : "/estatisticas/" + id;
         var groups = Regex.Match(html, """<nav class="segment-nav historical-switch" aria-label="Grupos de estatística">[\s\S]*?</nav>""").Value;
-        Regex.Matches(groups, "<a [^>]*>([^<]*)</a>").Select(x => x.Groups[1].Value).ShouldBe(["Copas", "Jogadores", "Times"]);
-        foreach (var target in new[] { "copas-gols", "artilheiros", "campanhas" })
+        Regex.Matches(groups, "<a [^>]*>([^<]*)</a>").Select(x => x.Groups[1].Value).ShouldBe(["Geral", "Copas", "Jogadores", "Times"]);
+        foreach (var target in new[] { "goleadas", "copas-gols", "artilheiros", "campanhas" })
             groups.ShouldContain($"href=\"{Href(target)}\"");
         Regex.Matches(groups, "aria-current").Count.ShouldBe(1);
         Regex.IsMatch(groups, $"""<a class="active" aria-current="true" href="[^"]*">{group}</a>""").ShouldBeTrue();
@@ -28,6 +32,147 @@ public sealed class HistoricalStatisticsTests
         nav.ShouldContain($"aria-current=\"page\" href=\"{path}\"");
         html.IndexOf("historical-switch", StringComparison.Ordinal).ShouldBeLessThan(html.IndexOf("historical-nav", StringComparison.Ordinal));
         html.ShouldNotContain("header-search");
+    }
+
+    [Fact]
+    public async Task General_rankings_list_big_blowouts_and_only_later_phases_as_knockout()
+    {
+        await using var fixture = new PortalFixture();
+        var home = new TeamResponse(FixtureApi.HomeId, "Aurora", null);
+        var away = new TeamResponse(FixtureApi.AwayId, "Estrela", null);
+        MatchResponse Match(Guid id, int homeScore, int awayScore, string status = "Finished") =>
+            new(id, FixtureApi.EditionId, FixtureApi.PhaseId, FixtureApi.RoundId, home, away,
+                DateTimeOffset.UtcNow, null, null, status, homeScore, awayScore, 1);
+        var groupGame = Match(Guid.NewGuid(), 9, 4);
+        var quarterPhaseId = Guid.NewGuid();
+        var quarterFinal = Match(FixtureApi.MatchId, 8, 1) with { PhaseId = quarterPhaseId };
+        var closeGame = Match(Guid.NewGuid(), 4, 0) with { PhaseId = quarterPhaseId };
+        var belowThreshold = Match(Guid.NewGuid(), 3, 0);
+        var futureGame = Match(Guid.NewGuid(), 10, 0, "Scheduled");
+        fixture.Api.MatchRows = [groupGame, quarterFinal, closeGame, belowThreshold, futureGame];
+        fixture.Api.Overview = new(
+        [
+            new(new(FixtureApi.PhaseId, "Primeira fase", 1), [groupGame, belowThreshold], [], []),
+            new(new(quarterPhaseId, "Quartas de final", 2), [quarterFinal, closeGame, futureGame], [], [])
+        ], []);
+        using var client = fixture.CreateClient();
+
+        var allBlowouts = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/goleadas"));
+        allBlowouts.ShouldContain("Aurora 8 x 1 Estrela");
+        allBlowouts.ShouldContain("Aurora 9 x 4 Estrela");
+        allBlowouts.ShouldContain("Aurora 4 x 0 Estrela");
+        allBlowouts.ShouldNotContain("Aurora 3 x 0 Estrela");
+        allBlowouts.ShouldNotContain("Aurora 10 x 0 Estrela");
+        allBlowouts.IndexOf("Aurora 8 x 1 Estrela", StringComparison.Ordinal)
+            .ShouldBeLessThan(allBlowouts.IndexOf("Aurora 9 x 4 Estrela", StringComparison.Ordinal));
+
+        var firstPhase = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/goleadas?fase=primeira-fase"));
+        firstPhase.ShouldContain("Aurora 9 x 4 Estrela");
+        firstPhase.ShouldNotContain("Aurora 8 x 1 Estrela");
+        firstPhase.ShouldNotContain("Aurora 4 x 0 Estrela");
+        var knockoutBlowouts = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/goleadas?fase=mata-mata"));
+        knockoutBlowouts.ShouldContain("Aurora 8 x 1 Estrela");
+        knockoutBlowouts.ShouldContain("Aurora 4 x 0 Estrela");
+        knockoutBlowouts.ShouldNotContain("Aurora 9 x 4 Estrela");
+        knockoutBlowouts.ShouldContain("Quartas de final");
+        knockoutBlowouts.ShouldContain("value=\"mata-mata\" selected=\"selected\"");
+        knockoutBlowouts.ShouldContain("Limpar filtros");
+    }
+
+    [Fact]
+    public async Task Match_rankings_include_all_editions_and_unphased_games_only_in_general()
+    {
+        await using var fixture = new PortalFixture();
+        var home = new TeamResponse(FixtureApi.HomeId, "Aurora", null);
+        var away = new TeamResponse(FixtureApi.AwayId, "Estrela", null);
+        var current = new MatchResponse(FixtureApi.MatchId, FixtureApi.EditionId, FixtureApi.PhaseId, null,
+            home, away, null, null, null, "Finished", 5, 0, 1);
+        var old = new MatchResponse(Guid.NewGuid(), FixtureApi.PreviousEditionId, null, null,
+            home, away, null, null, null, "Finished", null, null, 1);
+        var unphasedBlowout = old with { Id = Guid.NewGuid(), HomeScore = 7, AwayScore = 1 };
+        fixture.Api.MatchRows = [current];
+        fixture.Api.PreviousEditionMatchRows = [old, unphasedBlowout];
+        using var client = fixture.CreateClient();
+
+        var blowouts = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/goleadas"));
+        blowouts.ShouldContain("Aurora 7 x 1 Estrela");
+        blowouts.ShouldContain("Copa Anterior · 2025");
+        var knockout = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/goleadas?fase=mata-mata"));
+        knockout.ShouldNotContain("Aurora 7 x 1 Estrela");
+        var first = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/goleadas?fase=primeira-fase"));
+        first.ShouldNotContain("Aurora 7 x 1 Estrela");
+    }
+
+    [Fact]
+    public async Task Old_knockout_url_redirects_to_phase_filter_and_preserves_filters()
+    {
+        await using var fixture = new PortalFixture();
+        using var client = fixture.CreateClient(new() { AllowAutoRedirect = false });
+        var response = await client.GetAsync($"/estatisticas/goleadas-mata-mata?edicao={FixtureApi.PreviousEditionId:D}&busca=teste");
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        response.Headers.Location!.OriginalString.ShouldContain("/estatisticas/goleadas");
+        response.Headers.Location.OriginalString.ShouldContain("fase=mata-mata");
+        response.Headers.Location.OriginalString.ShouldContain($"edicao={FixtureApi.PreviousEditionId:D}");
+        response.Headers.Location.OriginalString.ShouldContain("busca=teste");
+        (await client.GetAsync("/estatisticas/goleadas?fase=invalida")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Goals_per_match_lists_each_qualifying_performance_across_editions()
+    {
+        await using var fixture = new PortalFixture();
+        var home = new TeamResponse(FixtureApi.HomeId, "Aurora", null);
+        var away = new TeamResponse(FixtureApi.AwayId, "Estrela", null);
+        MatchResponse Match(Guid id, Guid edition, string status = "Finished") =>
+            new(id, edition, null, null, home, away, null, null, null, status, 5, 1, 1);
+        var first = Match(FixtureApi.MatchId, FixtureApi.EditionId);
+        var second = Match(Guid.NewGuid(), FixtureApi.EditionId);
+        var old = Match(Guid.NewGuid(), FixtureApi.PreviousEditionId);
+        var future = Match(FixtureApi.FutureId, FixtureApi.EditionId, "Scheduled");
+        var player = new PlayerResponse(FixtureApi.PlayerId, "ana", "Ana Oficial", null);
+        fixture.Api.PlayerList = [player];
+        fixture.Api.MatchRows = [first, first, second, future];
+        fixture.Api.PreviousEditionMatchRows = [old];
+        fixture.Api.MatchPlayersByMatch = new()
+        {
+            [first.Id] = [new(player.Id, "Ana Original", home.Id, 4, 0, 0, null, false, Guid.NewGuid()),
+                new(null, "Dois gols", away.Id, 2, 0, 0, 1, true, Guid.NewGuid())],
+            [second.Id] = [new(player.Id, "Ana Original", home.Id, 3, 0, 0, 1, true, Guid.NewGuid())],
+            [old.Id] = [new(null, "Bia", away.Id, 5, 0, 0, 1, true, Guid.NewGuid())],
+            [future.Id] = [new(null, "Futuro", home.Id, 9, 0, 0, 1, true, Guid.NewGuid())]
+        };
+        using var client = fixture.CreateClient();
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/gols-por-jogo"));
+        var rows = Regex.Matches(Regex.Match(html, @"<tbody>[\s\S]*?</tbody>").Value, @"<tr>[\s\S]*?</tr>")
+            .Select(x => x.Value).ToArray();
+        rows.Length.ShouldBe(3);
+        rows[0].ShouldContain("Bia");
+        rows[0].ShouldContain("5 gols");
+        rows[1].ShouldContain("Ana Oficial");
+        rows[1].ShouldContain("4 gols");
+        rows[1].ShouldContain("Súmula incompleta");
+        rows[1].ShouldContain($"/campeonatos/{FixtureApi.Slug}/jogos/{first.Id:D}");
+        rows[2].ShouldContain("3 gols");
+        html.ShouldNotContain("Dois gols");
+        html.ShouldNotContain("Futuro");
+        var filtered = WebUtility.HtmlDecode(await client.GetStringAsync($"/estatisticas/gols-por-jogo?edicao={FixtureApi.PreviousEditionId:D}"));
+        var filteredRows = Regex.Match(filtered, @"<tbody>[\s\S]*?</tbody>").Value;
+        filteredRows.ShouldContain("Bia");
+        filteredRows.ShouldNotContain("Ana Oficial");
+        var searched = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/gols-por-jogo?busca=Ana%20Original"));
+        Regex.Matches(Regex.Match(searched, @"<tbody>[\s\S]*?</tbody>").Value, "<tr>").Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Old_match_cards_url_redirects_to_cup_cards_preserving_filters()
+    {
+        await using var fixture = new PortalFixture();
+        using var client = fixture.CreateClient(new() { AllowAutoRedirect = false });
+        var response = await client.GetAsync($"/estatisticas/jogos-cartoes?edicao={FixtureApi.PreviousEditionId:D}&busca=teste");
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        response.Headers.Location!.OriginalString.ShouldContain("/estatisticas/copas-cartoes");
+        response.Headers.Location.OriginalString.ShouldContain($"edicao={FixtureApi.PreviousEditionId:D}");
+        response.Headers.Location.OriginalString.ShouldContain("busca=teste");
     }
 
     [Theory]
@@ -156,8 +301,8 @@ public sealed class HistoricalStatisticsTests
             [finished, finished with { Id = Guid.NewGuid(), Status = "Scheduled" }, finished with { Id = Guid.NewGuid(), HomeScore = null }], [], []);
         fixture.Api.Overview = new([phase, phase], []);
         fixture.Api.MatchRows = phase.Matches.ToArray();
-        var first = new PlayerResponse(FixtureApi.PlayerId, "", "Ana", null);
-        var second = new PlayerResponse(Guid.NewGuid(), "", "Bia", null);
+        var first = new PlayerResponse(FixtureApi.PlayerId, "ana-silva", "Ana", null);
+        var second = new PlayerResponse(Guid.NewGuid(), "ana-silva", "Ana Silva", null);
         var third = new PlayerResponse(Guid.NewGuid(), "", "Caio", null);
         fixture.Api.PlayerStatisticsRows =
         [
@@ -175,7 +320,7 @@ public sealed class HistoricalStatisticsTests
         goals.ShouldContain("<td class=\"numeric\">2</td>");
         goals.ShouldNotContain("<th>Detalhes</th>");
         var scorers = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/copas-artilheiros"));
-        scorers.ShouldContain("2 jogadores");
+        scorers.ShouldContain("1 jogador");
         scorers.ShouldNotContain("<th>Detalhes</th>");
         var cards = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/copas-cartoes"));
         cards.ShouldContain("<abbr title=\"Cartões amarelos\">CA</abbr>");
@@ -183,6 +328,27 @@ public sealed class HistoricalStatisticsTests
         cards.ShouldContain("<td class=\"numeric\">4</td><td class=\"numeric\">2</td>");
         cards.ShouldContain("6 cartões");
         cards.ShouldContain("1º");
+    }
+
+    [Fact]
+    public async Task Cup_card_ranking_includes_and_sorts_all_editions()
+    {
+        await using var fixture = new PortalFixture();
+        var first = new PlayerResponse(FixtureApi.PlayerId, "", "Ana", null);
+        var previous = new PlayerResponse(Guid.NewGuid(), "", "Bia", null);
+        fixture.Api.PlayerStatisticsRows = [new(first, new(0, 2, 0, 0, 0, 0))];
+        fixture.Api.PreviousEditionPlayerStatisticsRows = [new(previous, new(0, 4, 1, 0, 0, 0))];
+        fixture.Api.RosterPlayers = [];
+        using var client = fixture.CreateClient();
+        var cards = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/copas-cartoes"));
+        var rows = Regex.Match(cards, @"<tbody>[\s\S]*?</tbody>").Value;
+        rows.ShouldContain("Copa Anterior · 2025");
+        rows.ShouldContain("Copa de Teste · 2026");
+        rows.IndexOf("5 cartões", StringComparison.Ordinal).ShouldBeLessThan(rows.IndexOf("2 cartões", StringComparison.Ordinal));
+        var filtered = WebUtility.HtmlDecode(await client.GetStringAsync($"/estatisticas/copas-cartoes?edicao={FixtureApi.PreviousEditionId:D}"));
+        var filteredRows = Regex.Match(filtered, @"<tbody>[\s\S]*?</tbody>").Value;
+        filteredRows.ShouldContain("Copa Anterior · 2025");
+        filteredRows.ShouldNotContain("Copa de Teste · 2026");
     }
 
     [Fact]
@@ -367,6 +533,80 @@ public sealed class HistoricalStatisticsTests
         Regex.IsMatch(hatTricks[0], "<td class=\"numeric\">12</td>\\s*<td class=\"numeric\">20</td>").ShouldBeTrue();
         hatTricks[0].ShouldContain("2 hat-tricks");
         hatTricks[2].ShouldContain("1 hat-trick<");
+    }
+
+    [Fact]
+    public async Task Goalkeeper_rankings_sort_goals_conceded_per_scored_game_then_total_goals()
+    {
+        await using var fixture = new PortalFixture();
+        fixture.Api.PreviousEditionMatchRows = [];
+        var current = new EditionResponse(FixtureApi.EditionId, Guid.Empty, FixtureApi.Slug, "Copa de Teste", 2026, 2, "Active", "UTC", null, null);
+        var previous = current with { Id = FixtureApi.PreviousEditionId, Slug = FixtureApi.PreviousSlug, Name = "Copa Anterior", Year = 2025 };
+        GoalkeeperRankingResponse Row(string name, string slug, long games, long scored, long clean, long conceded, long goals, params EditionResponse[] editions) =>
+            new(new(Guid.NewGuid(), slug, name, null), new(editions, games, scored, clean, conceded, goals));
+        fixture.Api.GoalkeeperRows =
+        [
+            Row("Ana", "ana", 9, 6, 5, 4, 3, current, previous),
+            Row("Bia", "", 4, 4, 3, 2, 5, current),
+            Row("Caio", "caio", 2, 2, 2, 0, 1, current),
+            Row("Duda", "", 3, 3, 2, 1, 2, previous),
+            Row("Eva", "", 0, 0, 0, 0, 4, current),
+            Row("Fia", "", 2, 2, 1, 1, 0, current),
+            Row("Gui", "", 100, 100, 67, 33, 0, current),
+            Row("Sem gols", "", 0, 0, 0, 0, 0, current)
+        ];
+        using var client = fixture.CreateClient();
+        var names = new[] { "Ana", "Bia", "Caio", "Duda", "Eva", "Fia", "Gui", "Sem gols" };
+        async Task<string[]> Rows(string path) => Regex.Matches(Regex.Match(WebUtility.HtmlDecode(await client.GetStringAsync(path)),
+            @"<tbody>[\s\S]*?</tbody>").Value, @"<tr>[\s\S]*?</tr>").Select(x => x.Value).ToArray();
+        string[] Order(string[] rows) => rows.Select(row => names.Single(name => Regex.IsMatch(row, $@">\s*{name}\s*</(a|span)>"))).ToArray();
+
+        var defense = await Rows("/estatisticas/goleiros-menos-vazados");
+        Order(defense).ShouldBe(["Caio", "Gui", "Duda", "Fia", "Bia", "Ana"]);
+        defense.Select(row => Regex.Match(row, """<td class="numeric strong" data-order="[^"]+">([^<]+)</td>""").Groups[1].Value)
+            .ShouldBe(["0,00", "0,33", "0,33", "0,50", "0,50", "0,67"]);
+        defense[3].ShouldContain("<td class=\"numeric\">1</td>");
+        defense[4].ShouldContain("<td class=\"numeric\">2</td>");
+        defense[5].ShouldContain("href=\"/wiki/jogadores/ana\"");
+        defense[5].ShouldContain(">2 copas</span>");
+        defense[4].ShouldContain("/imagens/sourceplayers/");
+        defense[4].ShouldContain($"?editionId={FixtureApi.EditionId:D}");
+        var defenseHtml = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/goleiros-menos-vazados"));
+        defenseHtml.ShouldContain("Média de gols sofridos por jogo");
+        defenseHtml.ShouldNotContain("Percentual de jogos sem sofrer gols");
+
+        var scorers = await Rows("/estatisticas/goleiros-artilheiros");
+        Order(scorers).ShouldBe(["Bia", "Eva", "Ana", "Duda", "Caio"]);
+        scorers[1].ShouldContain("<td class=\"numeric\">0</td>");
+        scorers[1].ShouldContain("4 gols");
+        Order(await Rows($"/estatisticas/goleiros-menos-vazados?edicao={FixtureApi.PreviousEditionId:D}"))
+            .ShouldBe(["Duda", "Ana"]);
+        fixture.Api.Requests.ShouldContain(x => x.StartsWith("/api/v1/players/goalkeepers?", StringComparison.Ordinal) &&
+            x.Contains("pageSize=100", StringComparison.Ordinal) && x.Contains($"editionId={FixtureApi.PreviousEditionId:D}", StringComparison.Ordinal));
+        fixture.Api.Requests.ShouldNotContain(x => x.Contains("/overview", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Goalkeeper_rankings_collect_every_api_page_before_sorting()
+    {
+        await using var fixture = new PortalFixture();
+        var edition = new EditionResponse(FixtureApi.EditionId, Guid.Empty, FixtureApi.Slug, "Copa de Teste", 2026, 2, "Active", "UTC", null, null);
+        fixture.Api.GoalkeeperRows = Enumerable.Range(1, 100)
+            .Select(i => new GoalkeeperRankingResponse(new(Guid.NewGuid(), "", $"Goleiro {i}", null),
+                new([edition], 2, 2, 1, 1, 0)))
+            .Append(new(new(Guid.NewGuid(), "", "Destaque da última página", null), new([edition], 1, 1, 1, 0, 5)))
+            .ToArray();
+        using var client = fixture.CreateClient();
+
+        var defense = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/goleiros-menos-vazados"));
+        var firstDefenseRow = Regex.Match(Regex.Match(defense, @"<tbody>[\s\S]*?</tbody>").Value, @"<tr>[\s\S]*?</tr>").Value;
+        firstDefenseRow.ShouldContain("Destaque da última página");
+        var scorers = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/goleiros-artilheiros"));
+        var firstScorerRow = Regex.Match(Regex.Match(scorers, @"<tbody>[\s\S]*?</tbody>").Value, @"<tr>[\s\S]*?</tr>").Value;
+        firstScorerRow.ShouldContain("Destaque da última página");
+        firstScorerRow.ShouldContain("5 gols");
+        fixture.Api.Requests.Count(x => x.StartsWith("/api/v1/players/goalkeepers?", StringComparison.Ordinal) &&
+            x.Contains("page=2", StringComparison.Ordinal)).ShouldBe(2);
     }
 
     [Fact]

@@ -13,7 +13,8 @@ public sealed class HistoricalStatisticsTests
     [InlineData("/estatisticas/trios", "Jogadores", "artilheiros,gols,gols-por-jogo,hat-tricks,goleiros-menos-vazados,goleiros-artilheiros,duplas,trios,vitorias,derrotas,aproveitamento,cartoes-jogadores")]
     [InlineData("/estatisticas/gols-por-jogo", "Jogadores", "artilheiros,gols,gols-por-jogo,hat-tricks,goleiros-menos-vazados,goleiros-artilheiros,duplas,trios,vitorias,derrotas,aproveitamento,cartoes-jogadores")]
     [InlineData("/estatisticas/goleiros-menos-vazados", "Jogadores", "artilheiros,gols,gols-por-jogo,hat-tricks,goleiros-menos-vazados,goleiros-artilheiros,duplas,trios,vitorias,derrotas,aproveitamento,cartoes-jogadores")]
-    [InlineData("/estatisticas", "Times", "campanhas,ataques,defesas,sem-sofrer,invencibilidade,cartoes-equipes")]
+    [InlineData("/estatisticas", "Times", "campanhas,ataques,defesas,sem-sofrer,invencibilidade,sem-vitoria,cartoes-equipes")]
+    [InlineData("/estatisticas/sem-vitoria", "Times", "campanhas,ataques,defesas,sem-sofrer,invencibilidade,sem-vitoria,cartoes-equipes")]
     public async Task Historical_navigation_switches_groups_and_lists_only_the_active_group_categories(
         string path, string group, string categories)
     {
@@ -213,6 +214,28 @@ public sealed class HistoricalStatisticsTests
         html.ShouldContain("href=\"/estatisticas\"");
     }
 
+    [Theory]
+    [InlineData("VEV", 0)]
+    [InlineData("VEEDEV", 4)]
+    [InlineData("DVEE", 1)]
+    [InlineData("EED", 3)]
+    public async Task Winless_streak_requires_a_loss_and_includes_preceding_draws(string results, int expected)
+    {
+        await using var fixture = new PortalFixture();
+        var home = new TeamResponse(FixtureApi.HomeId, "Aurora", null);
+        var away = new TeamResponse(FixtureApi.AwayId, "Estrela", null);
+        var games = results.Select((result, day) => new MatchResponse(Guid.NewGuid(), FixtureApi.EditionId,
+            FixtureApi.PhaseId, FixtureApi.RoundId, home, away, DateTimeOffset.UnixEpoch.AddDays(day),
+            null, null, "Finished", result == 'V' ? 1 : 0, result == 'D' ? 1 : 0, 1)).ToArray();
+        var wins = results.Count(x => x == 'V');
+        var losses = results.Count(x => x == 'D');
+        fixture.Api.Overview = new([new(new(FixtureApi.PhaseId, "Fase", 1), games, [], [])],
+            [new(home, 1, null, games.Length, wins, games.Length - wins - losses, losses, wins, losses)]);
+        using var client = fixture.CreateClient();
+        var html = await client.GetStringAsync("/estatisticas/sem-vitoria");
+        html.ShouldContain($"<td class=\"numeric strong\">{expected}</td>");
+    }
+
     [Fact]
     public async Task Campaigns_and_streaks_use_confirmed_results_and_skip_ambiguous_dates()
     {
@@ -255,6 +278,14 @@ public sealed class HistoricalStatisticsTests
         streaks.ShouldContain("<td class=\"numeric\">3</td><td class=\"numeric\">1</td><td class=\"numeric\">1</td><td class=\"numeric\">1</td><td class=\"numeric strong\">2</td>");
         Regex.Matches(streaks, "<table").Count.ShouldBe(1);
         streaks.ShouldNotContain("Menores sequências");
+        fixture.Api.Overview = new([phase with { Matches = [Match(0, 0, 1), Match(1, 1, 1), Match(2, 0, 1)] }],
+            [new(home, 1, null, 3, 0, 1, 2, 1, 3)]);
+        (await client.GetStringAsync("/estatisticas/invencibilidade")).ShouldContain("<td class=\"numeric strong\">0</td>");
+        (await client.GetStringAsync("/estatisticas/sem-vitoria")).ShouldContain("<td class=\"numeric strong\">3</td>");
+        fixture.Api.Overview = new([phase with { Matches = [Match(0, 1, 0), Match(1, 0, 1), Match(2, 1, 1), Match(3, 0, 0)] }],
+            [new(home, 1, null, 4, 1, 2, 1, 2, 2)]);
+        (await client.GetStringAsync("/estatisticas/invencibilidade")).ShouldContain("<td class=\"numeric strong\">1</td>");
+        (await client.GetStringAsync("/estatisticas/sem-vitoria")).ShouldContain("<td class=\"numeric strong\">3</td>");
         fixture.Api.Overview = new([phase with { Matches = [games[0] with { ScheduledAt = null }, games[1]] }],
             [new(home, 1, null, 2, 1, 1, 0, 3, 1)]);
         var unknown = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/invencibilidade"));

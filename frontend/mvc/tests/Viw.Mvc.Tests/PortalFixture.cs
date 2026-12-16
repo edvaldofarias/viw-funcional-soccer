@@ -63,6 +63,7 @@ internal sealed class FixtureApi : HttpMessageHandler
     public PlayerTotalsResponse EditionPlayerStatistics { get; set; } = new(0, 1, 0, 0, 1, 1);
     public RosterPlayerResponse[]? RosterPlayers { get; set; }
     public RosterPlayerResponse[]? AwayRosterPlayers { get; set; }
+    public Dictionary<Guid, RosterPlayerResponse[]> PreviousRosters { get; } = [];
     public MatchPlayerResponse[]? MatchPlayers { get; set; }
     public MatchResponse[]? MatchRows { get; set; }
     public MatchResponse[]? PreviousEditionMatchRows { get; set; }
@@ -122,6 +123,8 @@ internal sealed class FixtureApi : HttpMessageHandler
             response = Paged(PreviousEditionPlayerStatisticsRows);
         else if (PreviousEditionPlayerStatisticsRows is not null && path == "/api/v1/championships/" + PreviousSlug + "/teams")
             response = Paged(Array.Empty<TeamResponse>());
+        else if (PreviousRosters.FirstOrDefault(x => path == $"/api/v1/championships/{PreviousSlug}/teams/{x.Key:D}/players") is { Value: not null } roster)
+            response = Paged(roster.Value);
         else if (PreviousEditionMatchRows is not null && path == "/api/v1/championships/" + PreviousSlug + "/overview")
             response = Json(PreviousEditionOverview ?? new CompetitionViewResponse([], []));
         else if (PreviousEditionMatchRows is not null && path == "/api/v1/championships/" + PreviousSlug + "/matches")

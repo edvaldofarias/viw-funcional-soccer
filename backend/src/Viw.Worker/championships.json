@@ -5,6 +5,12 @@
         "Slug": "copa-do-nordeste-2023-1",
         "Name": "Copa do Nordeste",
         "ExternalId": "-ntuuhaxhe2_pmjm8fm5",
+        "PhaseNames": {
+          "1682015070653": "Primeira fase",
+          "1682015070654": "Quartas de final",
+          "1687037757896": "Semifinais",
+          "1688267584735": "Finais"
+        },
         "Year": 2023,
         "Semester": 1,
         "Archived": true,
@@ -15,6 +21,13 @@
         "Slug": "copa-do-brasil-2023-2",
         "Name": "Copa do Brasil",
         "ExternalId": "-ncna_domeuyityn-om1",
+        "PhaseNames": {
+          "1693075790425": "Primeira fase",
+          "1693075790426": "Repescagem",
+          "1700122468058": "Quartas de final",
+          "1701003842037": "Semifinais",
+          "1701654149701": "Final"
+        },
         "Year": 2023,
         "Semester": 2,
         "Archived": true,

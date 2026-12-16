@@ -18,18 +18,23 @@ public sealed class VersusController(ViwApiClient api, SeoService seo) : PortalC
 
     [HttpGet("/versus")]
     public async Task<IActionResult> Index(string? tipo, [StringLength(80)] string? esquerda,
-        [StringLength(80)] string? direita, CancellationToken ct)
+        [StringLength(80)] string? direita, [FromQuery] string?[] extra, CancellationToken ct)
     {
         tipo ??= "equipes";
         if (tipo is not ("equipes" or "jogadores")) return BadRequest("Tipo de comparação inválido.");
-        if (!ModelState.IsValid) return BadRequest("Seleção inválida.");
+        if (extra.Length > VersusPage.MaxSides - 2) return BadRequest("Compare no máximo 8 opções.");
+        if (!ModelState.IsValid || extra.Any(x => x?.Length > 80)) return BadRequest("Seleção inválida.");
+        string?[] selection = [esquerda, direita, .. extra];
         IReadOnlyList<VersusOption> options;
-        var metrics = new List<VersusMetric>();
+        var metrics = new List<VersusRow>();
         var matches = new List<VersusMatch>();
-        VersusSide? left = null, right = null;
+        IReadOnlyList<VersusSharedPlayer> sharedPlayers = [];
+        IReadOnlyList<VersusSharedTeam> sharedTeams = [];
+        VersusSide[] sides = [];
         IReadOnlyList<PlayerResponse>? identities = null;
         string? error = null, note = null;
-        var selected = !string.IsNullOrEmpty(esquerda) || !string.IsNullOrEmpty(direita);
+        var selected = selection.Any(x => !string.IsNullOrEmpty(x));
+        var valid = selection.All(x => !string.IsNullOrEmpty(x)) && selection.Distinct().Count() == selection.Length;
 
         if (tipo == "equipes")
         {
@@ -45,35 +50,50 @@ public sealed class VersusController(ViwApiClient api, SeoService seo) : PortalC
                 .Select(x => new VersusOption(x.Key, $"{x.Standing.Team.Name} · {x.Edition.Name} · {x.Edition.Year}")).ToArray();
             if (selected)
             {
-                var a = campaigns.SingleOrDefault(x => x.Key == esquerda);
-                var b = campaigns.SingleOrDefault(x => x.Key == direita);
-                if (a is null || b is null || a.Key == b.Key) error = "Selecione duas campanhas diferentes.";
+                var chosen = selection.Join(campaigns, key => key, c => c.Key, (_, c) => c).ToArray();
+                if (!valid || chosen.Length != selection.Length) error = selection.Length == 2
+                    ? "Selecione duas campanhas diferentes." : "Selecione campanhas diferentes em todos os campos.";
                 else
                 {
-                    left = new(a.Standing.Team.Name, $"{a.Edition.Name} · {a.Edition.Year}", "teams", a.Standing.Team.Id, a.Edition.Id);
-                    right = new(b.Standing.Team.Name, $"{b.Edition.Name} · {b.Edition.Year}", "teams", b.Standing.Team.Id, b.Edition.Id);
-                    void Add(string label, long x, long y, bool lowerIsBetter = false) => metrics.Add(new(label, x.ToString(), y.ToString(), lowerIsBetter));
-                    string Title(Campaign campaign) => campaign.Edition.Status != "Archived" || campaign.Standing.Position is null
-                        ? "—" : campaign.Standing.Position == 1 ? "1" : "0";
-                    metrics.Add(new("Títulos na edição", Title(a), Title(b)));
-                    Add("Jogos", a.Standing.Played, b.Standing.Played);
-                    Add("Vitórias", a.Standing.Wins, b.Standing.Wins);
-                    Add("Empates", a.Standing.Draws, b.Standing.Draws);
-                    Add("Derrotas", a.Standing.Losses, b.Standing.Losses, true);
-                    Add("Gols pró", a.Standing.GoalsFor, b.Standing.GoalsFor);
-                    Add("Gols contra", a.Standing.GoalsAgainst, b.Standing.GoalsAgainst, true);
-                    Add("Saldo", a.Standing.GoalsFor - a.Standing.GoalsAgainst, b.Standing.GoalsFor - b.Standing.GoalsAgainst);
-                    Add("Pontos", 3L * a.Standing.Wins + a.Standing.Draws, 3L * b.Standing.Wins + b.Standing.Draws);
-                    if (a.Edition.Id != b.Edition.Id)
-                        note = "Campanhas de edições diferentes não podem se enfrentar entre si. Equipes não são unificadas entre edições.";
-                    else
+                    sides = chosen.Select(c => new VersusSide(c.Standing.Team.Name, $"{c.Edition.Name} · {c.Edition.Year}",
+                        "teams", c.Standing.Team.Id, c.Edition.Id)).ToArray();
+                    void Add(string label, Func<Campaign, long?> value, bool lower = false) =>
+                        metrics.Add(new(label, chosen.Select(value).ToArray(), lower));
+                    Add("Posição na edição", c => c.Standing.Position, lower: true);
+                    Add("Jogos", c => c.Standing.Played);
+                    Add("Vitórias", c => c.Standing.Wins);
+                    Add("Empates", c => c.Standing.Draws);
+                    Add("Derrotas", c => c.Standing.Losses, true);
+                    Add("Gols pró", c => c.Standing.GoalsFor);
+                    Add("Gols contra", c => c.Standing.GoalsAgainst, true);
+                    Add("Saldo", c => c.Standing.GoalsFor - c.Standing.GoalsAgainst);
+                    Add("Pontos", c => 3L * c.Standing.Wins + c.Standing.Draws);
+                    var rosters = await Task.WhenAll(chosen.Select(c =>
+                        ViwApiClient.CollectAsync(p => api.RosterAsync(c.Edition.Slug, c.Standing.Team.Id, p, ct))));
+                    // Roster IDs belong to the edition; only the linked Wiki slug identifies the same player across editions.
+                    var teamsByPlayer = rosters.SelectMany((roster, index) => roster
+                            .Where(x => x.Statistics?.KnownAppearances > 0 && !string.IsNullOrWhiteSpace(x.Player.Slug))
+                            .DistinctBy(x => x.Player.Slug)
+                            .Select(x => (x.Player.Slug, Team: sides[index])))
+                        .GroupBy(x => x.Slug)
+                        .Where(g => g.Count() >= 2)
+                        .ToDictionary(g => g.Key, g => g.Select(x => x.Team).ToArray());
+                    if (teamsByPlayer.Count > 0)
                     {
-                        var games = await ViwApiClient.CollectAsync(p => api.MatchesAsync(a.Edition.Slug, p, ct, status: MatchState.Finished, size: 100));
+                        identities = await ViwApiClient.CollectAsync(p => api.PlayersAsync(p, null, null, ct, 100));
+                        sharedPlayers = identities.Where(x => teamsByPlayer.ContainsKey(x.Slug))
+                            .Select(x => new VersusSharedPlayer(x, teamsByPlayer[x.Slug]))
+                            .OrderByDescending(x => x.Teams.Count).ThenBy(x => x.Player.Name).ToArray();
+                    }
+                    note = "Somente jogos finalizados entre campanhas selecionadas da mesma edição. Pênaltis não definem vitória no confronto. Gols individuais dependem das súmulas.";
+                    foreach (var group in chosen.GroupBy(c => c.Edition.Id).Where(g => g.Count() > 1))
+                    {
+                        var edition = group.First().Edition;
+                        var teams = group.Select(c => c.Standing.Team.Id).ToHashSet();
+                        var games = await ViwApiClient.CollectAsync(p => api.MatchesAsync(edition.Slug, p, ct, status: MatchState.Finished, size: 100));
                         var direct = games.Where(m => m.Status == "Finished" &&
-                            ((m.Home?.Id == a.Standing.Team.Id && m.Away?.Id == b.Standing.Team.Id) ||
-                             (m.Home?.Id == b.Standing.Team.Id && m.Away?.Id == a.Standing.Team.Id))).DistinctBy(m => m.Id);
-                        matches.AddRange(await ReadMatches(a.Edition, direct, a.Standing.Team.Id, null, null, ct));
-                        note = "Somente jogos finalizados entre estas campanhas; pênaltis não definem vitória no confronto. Gols individuais dependem das súmulas.";
+                            m.Home != null && m.Away != null && teams.Contains(m.Home.Id) && teams.Contains(m.Away.Id)).DistinctBy(m => m.Id);
+                        matches.AddRange(await ReadMatches(edition, direct, sides.Length == 2 ? sides[0].Id : null, null, ct));
                     }
                 }
             }
@@ -85,42 +105,47 @@ public sealed class VersusController(ViwApiClient api, SeoService seo) : PortalC
             options = players.OrderBy(x => x.Name).Select(x => new VersusOption(x.Id.ToString("D"), x.Name)).ToArray();
             if (selected)
             {
-                var a = players.SingleOrDefault(x => x.Id.ToString("D") == esquerda);
-                var b = players.SingleOrDefault(x => x.Id.ToString("D") == direita);
-                if (a is null || b is null || a.Id == b.Id) error = "Selecione dois jogadores diferentes.";
+                var chosen = selection.Join(players, key => key, x => x.Id.ToString("D"), (_, x) => x).ToArray();
+                if (!valid || chosen.Length != selection.Length) error = selection.Length == 2
+                    ? "Selecione dois jogadores diferentes." : "Selecione jogadores diferentes em todos os campos.";
                 else
                 {
-                    var details = await Task.WhenAll(api.PlayerAsync(a.Slug, ct), api.PlayerAsync(b.Slug, ct));
-                    var first = ViwApiClient.Required(details[0]);
-                    var second = ViwApiClient.Required(details[1]);
-                    left = new(a.Name, "Carreira vinculada", "players", a.Id, null);
-                    right = new(b.Name, "Carreira vinculada", "players", b.Id, null);
-                    void Add(string label, long? x, long? y, bool lowerIsBetter = false) => metrics.Add(new(label, x?.ToString() ?? "—", y?.ToString() ?? "—", lowerIsBetter));
-                    Add("Títulos", first.Podium?.Titles, second.Podium?.Titles);
-                    Add("Copas", first.CupsPlayed, second.CupsPlayed);
-                    Add("Jogos", first.Results?.Played, second.Results?.Played);
-                    Add("Vitórias", first.Results?.Wins, second.Results?.Wins);
-                    Add("Empates", first.Results?.Draws, second.Results?.Draws);
-                    Add("Derrotas", first.Results?.Losses, second.Results?.Losses, true);
-                    Add("Gols", first.Statistics.Goals, second.Statistics.Goals);
-                    Add("Cartões amarelos", first.Statistics.YellowCards, second.Statistics.YellowCards, true);
-                    Add("Cartões vermelhos", first.Statistics.RedCards, second.Statistics.RedCards, true);
-                    var histories = await Task.WhenAll(
-                        ViwApiClient.CollectAsync(p => api.HistoryAsync(a.Slug, p, ct)),
-                        ViwApiClient.CollectAsync(p => api.HistoryAsync(b.Slug, p, ct)));
-                    var common = histories[0].Select(x => x.Edition).DistinctBy(x => x.Id)
-                        .Where(e => histories[1].Any(h => h.Edition.Id == e.Id));
-                    foreach (var edition in common)
+                    sides = chosen.Select(x => new VersusSide(x.Name, "Carreira vinculada", "players", x.Id, null)).ToArray();
+                    var details = await Task.WhenAll(chosen.Select(async x => ViwApiClient.Required(await api.PlayerAsync(x.Slug, ct))));
+                    void Add(string label, Func<PlayerDetailResponse, long?> value, bool lower = false) =>
+                        metrics.Add(new(label, details.Select(value).ToArray(), lower));
+                    Add("Títulos", x => x.Podium?.Titles);
+                    Add("Copas", x => x.CupsPlayed);
+                    Add("Jogos", x => x.Results?.Played);
+                    Add("Vitórias", x => x.Results?.Wins);
+                    Add("Empates", x => x.Results?.Draws);
+                    Add("Derrotas", x => x.Results?.Losses, true);
+                    Add("Gols", x => x.Statistics.Goals);
+                    Add("Cartões amarelos", x => x.Statistics.YellowCards, true);
+                    Add("Cartões vermelhos", x => x.Statistics.RedCards, true);
+                    var histories = await Task.WhenAll(chosen.Select(x =>
+                        ViwApiClient.CollectAsync(p => api.HistoryAsync(x.Slug, p, ct))));
+                    var entries = histories.SelectMany((history, index) => history
+                        .Select(h => (History: h, Player: chosen[index]))).ToArray();
+                    sharedTeams = entries.Where(x => x.History.Statistics?.KnownAppearances > 0)
+                        .DistinctBy(x => (x.History.Edition.Id, x.History.Team.Id, x.Player.Id))
+                        .GroupBy(x => (x.History.Edition.Id, x.History.Team.Id))
+                        .Where(g => g.Count() >= 2)
+                        .Select(g => new VersusSharedTeam(g.First().History.Edition, g.First().History.Team,
+                            g.Select(x => x.Player).ToArray()))
+                        .OrderByDescending(x => x.Players.Count).ThenByDescending(x => x.Edition.Year).ThenBy(x => x.Team.Name).ToArray();
+                    var playerIds = chosen.Select(x => x.Id).ToArray();
+                    foreach (var group in entries.GroupBy(x => x.History.Edition.Id))
                     {
-                        var aTeams = histories[0].Where(h => h.Edition.Id == edition.Id).Select(h => h.Team.Id).ToHashSet();
-                        var bTeams = histories[1].Where(h => h.Edition.Id == edition.Id).Select(h => h.Team.Id).ToHashSet();
+                        var teams = group.ToLookup(x => x.History.Team.Id, x => x.Player.Id);
+                        if (teams.Count < 2 || group.Select(x => x.Player.Id).Distinct().Count() < 2) continue;
+                        var edition = group.First().History.Edition;
                         var games = await ViwApiClient.CollectAsync(p => api.MatchesAsync(edition.Slug, p, ct, status: MatchState.Finished, size: 100));
                         var candidates = games.Where(m => m.Status == "Finished" && m.Home != null && m.Away != null &&
-                            ((aTeams.Contains(m.Home.Id) && bTeams.Contains(m.Away.Id)) ||
-                             (aTeams.Contains(m.Away.Id) && bTeams.Contains(m.Home.Id)))).DistinctBy(m => m.Id);
-                        matches.AddRange(await ReadMatches(edition, candidates, null, a.Id, b.Id, ct));
+                            teams[m.Home.Id].Any(a => teams[m.Away.Id].Any(b => a != b))).DistinctBy(m => m.Id);
+                        matches.AddRange(await ReadMatches(edition, candidates, null, playerIds, ct));
                     }
-                    note = "Apenas confrontos com presença confirmada dos dois jogadores em equipes opostas. Ausências de súmula ou presença desconhecida podem deixar jogos de fora; gols dependem dos registros disponíveis.";
+                    note = "Apenas confrontos com presença confirmada de jogadores selecionados em equipes opostas. Ausências de súmula ou presença desconhecida podem deixar jogos de fora; gols dependem dos registros disponíveis.";
                 }
             }
         }
@@ -137,15 +162,15 @@ public sealed class VersusController(ViwApiClient api, SeoService seo) : PortalC
                     throw new InvalidDataException("Identidade vinculada indisponível no catálogo de jogadores.")).ToArray()
             }).ToList();
         }
-        var directMetrics = left is not null && right is not null && matches.Count > 0
-            ? DirectMetrics(matches, tipo, left.Id, right.Id) : [];
-        var model = new VersusPage(tipo, options, esquerda, direita, error, left, right, metrics,
-            matches.OrderByDescending(x => x.Match.ScheduledAt).ToArray(), directMetrics, note);
+        var directMetrics = sides.Length == 2 && matches.Count > 0
+            ? DirectMetrics(matches, tipo, sides[0].Id, sides[1].Id) : [];
+        var model = new VersusPage(tipo, options, selection, error, sides, metrics,
+            matches.OrderByDescending(x => x.Match.ScheduledAt).ToArray(), directMetrics, note, sharedPlayers, sharedTeams);
         return Page("Index", model, "Versus · VIW", "Compare campanhas e jogadores da VIW.", "/versus", true);
     }
 
     private async Task<IReadOnlyList<VersusMatch>> ReadMatches(EditionResponse edition, IEnumerable<MatchResponse> games,
-        Guid? firstTeam, Guid? firstPlayer, Guid? secondPlayer, CancellationToken ct)
+        Guid? firstTeam, Guid[]? players, CancellationToken ct)
     {
         var results = new List<VersusMatch>();
         foreach (var batch in games.Chunk(6))
@@ -154,21 +179,20 @@ public sealed class VersusController(ViwApiClient api, SeoService seo) : PortalC
                 ViwApiClient.CollectAsync(p => api.MatchPlayersAsync(edition.Slug, m.Id, p, ct))));
             foreach (var (match, sheet) in batch.Zip(sheets))
             {
-                var team = firstTeam;
-                if (firstPlayer is not null && secondPlayer is not null)
+                var team = firstTeam ?? match.Home!.Id;
+                if (players is not null)
                 {
-                    var firstTeams = sheet.Where(x => x.PlayerId == firstPlayer && x.Appearances == 1 &&
-                        (x.TeamId == match.Home!.Id || x.TeamId == match.Away!.Id)).Select(x => x.TeamId).Distinct().ToArray();
-                    var secondTeams = sheet.Where(x => x.PlayerId == secondPlayer && x.Appearances == 1 &&
-                        (x.TeamId == match.Home!.Id || x.TeamId == match.Away!.Id)).Select(x => x.TeamId).Distinct().ToArray();
-                    if (firstTeams.Length != 1 || secondTeams.Length != 1 || firstTeams[0] == secondTeams[0]) continue;
-                    team = firstTeams[0];
+                    var confirmed = players.Select(id => sheet.Where(x => x.PlayerId == id && x.Appearances == 1 &&
+                        (x.TeamId == match.Home!.Id || x.TeamId == match.Away!.Id)).Select(x => x.TeamId).Distinct().ToArray())
+                        .Where(ids => ids.Length == 1).Select(ids => ids[0]).Distinct().ToArray();
+                    if (confirmed.Length != 2) continue;
+                    team = confirmed[0];
                 }
                 results.Add(new(edition, match,
                     sheet.Count == 0 || !sheet.Any(x => x.TeamId == match.Home!.Id) ||
                     !sheet.Any(x => x.TeamId == match.Away!.Id) ||
                     sheet.Any(x => !x.IsComplete || x.Goals is null || x.YellowCards is null || x.RedCards is null),
-                    team!.Value, sheet));
+                    team, sheet));
             }
         }
         return results;

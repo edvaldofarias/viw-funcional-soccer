@@ -1,4 +1,48 @@
 "use strict";
+document.querySelectorAll(".versus-form").forEach(form => {
+    const fields = form.querySelector(".versus-fields");
+    const add = form.querySelector("[data-add]");
+    const limit = Number(form.dataset.limit);
+    function update() {
+        const selects = [...fields.querySelectorAll("select")];
+        const selected = new Set(selects.map(select => select.value).filter(Boolean));
+        selects.forEach((select, index) => {
+            const label = select.parentElement.querySelector("label");
+            const remove = select.parentElement.querySelector("[data-remove]");
+            select.name = index === 0 ? "esquerda" : index === 1 ? "direita" : "extra";
+            select.id = `side-${index}`;
+            label.htmlFor = select.id;
+            label.textContent = `${form.dataset.subject} ${index + 1}`;
+            remove.setAttribute("aria-label", `Remover ${label.textContent}`);
+            remove.hidden = selects.length <= 2;
+            for (const option of select.options) {
+                option.disabled = !option.selected && selected.has(option.value);
+            }
+        });
+        add.hidden = selects.length >= limit;
+    }
+    add.addEventListener("click", () => {
+        if (fields.childElementCount >= limit) return;
+        const field = fields.firstElementChild.cloneNode(true);
+        const select = field.querySelector("select");
+        select.value = "";
+        fields.append(field);
+        update();
+        select.focus();
+    });
+    fields.addEventListener("click", event => {
+        const remove = event.target.closest("[data-remove]");
+        if (!remove || fields.childElementCount <= 2) return;
+        const field = remove.parentElement;
+        const next = field.nextElementSibling || field.previousElementSibling;
+        field.remove();
+        update();
+        next.querySelector("select").focus();
+    });
+    fields.addEventListener("change", update);
+    update();
+});
+
 document.querySelectorAll("[data-share-url]").forEach(button => {
     button.addEventListener("click", async () => {
         const status = button.parentElement.querySelector("[role=status]");
@@ -24,17 +68,21 @@ function showMissingPhoto(image) {
   image.alt = 'Foto não disponível.';
   image.removeAttribute('data-media-placeholder');
 }
-document.addEventListener('error', event => {
-  const image = event.target;
-  if (image instanceof HTMLImageElement && image.hasAttribute('data-media-placeholder')) {
-    showMissingPhoto(image);
-  }
-}, true);
-document.querySelectorAll('img[data-media-placeholder]').forEach(image => {
-  if (image.complete && image.naturalWidth === 0) {
-    showMissingPhoto(image);
-  }
-});
+function prepareImages(root) {
+    root.querySelectorAll("img").forEach(image => {
+        if (image.complete && image.naturalWidth > 0) return;
+        image.classList.add("is-loading");
+        const finish = () => image.classList.remove("is-loading");
+        const failed = () => {
+            if (image.hasAttribute("data-media-placeholder")) showMissingPhoto(image);
+            else finish();
+        };
+        image.addEventListener("load", finish, { once: true });
+        image.addEventListener("error", failed);
+        if (image.complete) failed();
+    });
+}
+prepareImages(document);
 
 const playerDialog = document.getElementById("edition-player-dialog");
 if (playerDialog) {
@@ -67,6 +115,7 @@ if (playerDialog) {
             const html = await response.text();
             if (current.signal.aborted) return;
             content.innerHTML = html;
+            prepareImages(content);
             status.hidden = true;
         } catch (error) {
             if (current.signal.aborted) return;

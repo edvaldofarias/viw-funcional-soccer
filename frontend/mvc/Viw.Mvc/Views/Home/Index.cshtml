@@ -6,7 +6,8 @@
             <h1>Sai do sofá.<br /><em>Vem pra VIW.</em></h1>
             <p class="hero-description">Treine fundamentos, desenvolva seu jogo e viva o futebol com a nossa turma. Na VIW, treino, evolução e resenha fazem parte da mesma história.</p>
             <div class="button-row">
-                <a class="button button-lime" href="#conheca">Conheça nossos treinos <span aria-hidden="true">↓</span></a>
+                <partial name="_TrialContact" />
+                <a class="hero-secondary" href="#conheca">Conheça nossos treinos <span aria-hidden="true">↓</span></a>
                 <a class="hero-secondary" href="https://www.instagram.com/viwfuncionalsoccer/" target="_blank" rel="noopener noreferrer">VIW no Instagram <span aria-hidden="true">↗</span></a>
             </div>
             <div class="institution-signature"><span>TREINO.</span><span>EVOLUÇÃO.</span><span>RESENHA.</span></div>
@@ -44,7 +45,19 @@
     } else if (Model.Status == InstagramFeedStatus.Available) {
         <p class="instagram-feed-notice">Ainda não há publicações disponíveis no perfil.</p>
     } else {
-        <p class="instagram-feed-notice">As publicações @(Model.Status == InstagramFeedStatus.NotConfigured ? "ainda não estão conectadas" : "estão temporariamente indisponíveis"). Acompanhe a VIW diretamente no Instagram.</p>
+        <div class="instagram-highlights">
+            <a href="https://www.instagram.com/viwfuncionalsoccer/" target="_blank" rel="noopener noreferrer">
+                <img src="~/images/viw-instagram-mosaico.jpg" width="405" height="269" loading="lazy" alt="Ver no Instagram da VIW: treinos em grupo, jogos e comemorações das equipes" />
+            </a>
+            <div>
+                <p class="eyebrow">SELEÇÃO DO PERFIL</p>
+                <h3>Do treino à grande final</h3>
+                <p>Nos treinos, a turma pratica passe, condução e finalização. Nos coletivos e nas copas, é hora de colocar tudo em jogo.</p>
+                <p>Conheça o VIW Kids, veja como foi o 1º Festival VIW e acompanhe as visitas da equipe aos parceiros no VIWvisita.</p>
+                <a class="text-link" href="https://www.instagram.com/viwfuncionalsoccer/" target="_blank" rel="noopener noreferrer">Ver publicações no Instagram ↗</a>
+                <small class="d-block mt-3 muted">As atualizações automáticas @(Model.Status == InstagramFeedStatus.NotConfigured ? "ainda não estão conectadas" : "estão temporariamente indisponíveis").</small>
+            </div>
+        </div>
     }
 </section>
 <section class="shell section institution-about" id="conheca">
@@ -58,7 +71,7 @@
         <article class="institution-card"><span class="eyebrow">02 / MOVIMENTO</span><h3>Evolução<br />no treino.</h3><p>Circuitos, coordenação e agilidade para trabalhar o movimento que faz parte do futebol.</p></article>
         <article class="institution-card"><span class="eyebrow">03 / TURMAS E KIDS</span><h3>Futebol para<br />compartilhar.</h3><p>Treinos em turma, coletivos e atividades para a garotada. Consulte as opções e os horários com a equipe.</p></article>
     </div>
-    <a class="button button-primary training-contact" href="https://www.instagram.com/viwfuncionalsoccer/" target="_blank" rel="noopener noreferrer">Quero conhecer as turmas ↗</a>
+    <partial name="_TrialContact" />
 </section>
 <section class="institution-explore"><div class="shell section">
     <div class="section-heading"><div><p class="eyebrow">ENTRE NO NOSSO JOGO</p><h2>A VIW, em cada capítulo.</h2></div></div>

@@ -46,12 +46,4 @@ public sealed class WikiController(ViwApiClient api, SeoService seo) : PortalCon
         if (page > pager.Pages) return Missing();
         return Page("Player", new WikiPlayerPage(player, history, connections, pager), $"{player.Player.Name} · Wiki VIW", $"A trajetória de {player.Player.Name} na VIW: equipes, participações e estatísticas registradas entre as copas.", pager.Url(page), entityType: "ProfilePage");
     }
-    [HttpGet("/wiki/campeonatos/{slug}")]
-    public async Task<IActionResult> Championship(string slug, CancellationToken ct)
-    {
-        var edition = await api.EditionAsync(slug, ct);
-        if (edition is null) return Missing();
-        if (slug != edition.Edition.Slug) return RedirectPermanent(PortalRoutes.WikiCup(edition.Edition.Slug));
-        return Page("Championship", edition, $"{edition.Edition.Name} · Memória da copa", $"A história de {edition.Edition.Name}, edição {edition.Edition.Year} da VIW. Explore sua estrutura, equipes, partidas e protagonistas.", PortalRoutes.WikiCup(slug));
-    }
 }

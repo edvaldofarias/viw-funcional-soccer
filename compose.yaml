@@ -1,4 +1,10 @@
 name: viw-funcional-soccer
+x-media: &media
+  Media__Driver: ${Media__Driver:-Local}
+  Media__R2Endpoint: ${Media__R2Endpoint:-}
+  Media__Bucket: ${Media__Bucket:-}
+  Media__AccessKeyId: ${Media__AccessKeyId:-}
+  Media__SecretAccessKey: ${Media__SecretAccessKey:-}
 services:
   webapi:
     build:
@@ -7,6 +13,7 @@ services:
     ports:
       - "127.0.0.1:5080:8080"
     environment:
+      <<: *media
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__ViwDatabase: ${ConnectionStrings__ViwDatabase:-}
       Monitoring__ApiKey: ${VIW_MONITORING_API_KEY:-}
@@ -35,6 +42,7 @@ services:
       context: .
       dockerfile: backend/src/Viw.Worker/Dockerfile
     environment:
+      <<: *media
       DOTNET_ENVIRONMENT: Development
       Imports__Enabled: ${VIW_IMPORTS_ENABLED:-false}
       ConnectionStrings__ViwDatabase: ${ConnectionStrings__ViwDatabase:-}

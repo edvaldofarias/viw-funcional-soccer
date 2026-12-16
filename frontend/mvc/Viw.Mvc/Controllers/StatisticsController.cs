@@ -8,7 +8,7 @@ namespace Viw.Mvc.Controllers;
 
 public sealed class StatisticsController(ViwApiClient api, SeoService seo) : PortalController(seo)
 {
-    private static readonly string[] HistoricalCategories = ["campanhas", "duplas", "trios", "ataques", "defesas", "sem-sofrer", "invencibilidade", "cartoes-equipes", "cartoes-jogadores", "artilheiros", "gols", "gols-por-jogo", "hat-tricks", "goleiros-menos-vazados", "goleiros-artilheiros", "vitorias", "derrotas", "aproveitamento", "copas-gols", "copas-cartoes", "copas-artilheiros", "goleadas"];
+    private static readonly string[] HistoricalCategories = ["campanhas", "duplas", "trios", "ataques", "defesas", "sem-sofrer", "invencibilidade", "sem-vitoria", "cartoes-equipes", "cartoes-jogadores", "artilheiros", "gols", "gols-por-jogo", "hat-tricks", "goleiros-menos-vazados", "goleiros-artilheiros", "vitorias", "derrotas", "aproveitamento", "copas-gols", "copas-cartoes", "copas-artilheiros", "goleadas"];
     /// <summary>Jogos com resultado exigidos para entrar no ranking de aproveitamento.</summary>
     public const int MinimumRateGames = 5;
 
@@ -321,15 +321,26 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
                         metric = $"{value} jogos";
                         break;
                     case "invencibilidade":
+                    case "sem-vitoria":
                         if (matches.Any(x => x.ScheduledAt == null || x.HomeScore == null || x.AwayScore == null || x.Home == null || x.Away == null) ||
                             matches.GroupBy(x => x.ScheduledAt).Any(x => x.Count() > 1)) continue;
                         var current = 0;
                         var longest = 0;
+                        var hasDecisiveResult = false;
+                        var winless = categoria == "sem-vitoria";
                         foreach (var match in scored.OrderBy(x => x.ScheduledAt))
                         {
-                            var wonOrDrawn = match.Home!.Id == campaign.Team.Id ? match.HomeScore >= match.AwayScore : match.AwayScore >= match.HomeScore;
-                            current = wonOrDrawn ? current + 1 : 0;
-                            longest = Math.Max(longest, current);
+                            var margin = match.Home!.Id == campaign.Team.Id
+                                ? match.HomeScore - match.AwayScore : match.AwayScore - match.HomeScore;
+                            if (winless ? margin > 0 : margin < 0)
+                            {
+                                current = 0;
+                                hasDecisiveResult = false;
+                                continue;
+                            }
+                            current++;
+                            if (margin != 0) hasDecisiveResult = true;
+                            if (hasDecisiveResult) longest = Math.Max(longest, current);
                         }
                         value = longest;
                         metric = $"{value} jogos";

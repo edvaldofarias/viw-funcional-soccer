@@ -12,7 +12,6 @@ Renderiza o HTML no servidor consumindo a Web API. Rotas planejadas:
 /campeonatos/{edicao}/artilharia
 /campeonatos/{edicao}/premiacoes
 /wiki/jogadores/{slug-id}
-/wiki/campeonatos/{edicao}
 ```
 
 Manter URLs permanentes, canonical, sitemap, títulos e metadados de compartilhamento. Mudanças de nomes preservam os links por redirecionamento 301. Falha da API deve apresentar indisponibilidade adequada, não uma página vazia com sucesso HTTP.

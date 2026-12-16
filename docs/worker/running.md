@@ -48,7 +48,7 @@ Gols e cartões são derivados dos eventos observados. Agregados da fonte també
 
 ## Fotos
 
-`Media:Driver=Local` grava arquivos em `data/media` (volume persistente no Docker). `Media:Driver=R2` usa storage compatível com S3: configure `Media__R2Endpoint`, `Media__Bucket`, `Media__AccessKeyId` e `Media__SecretAccessKey` no ambiente. Não há provisionamento de conta/bucket ou garantia de gratuidade. A aplicação não torna o bucket público automaticamente.
+`Media__Driver=Local` (padrão) grava arquivos em `data/media` (volume persistente no Docker). Para Cloudflare R2, defina `Media__Driver=R2` no `.env` e preencha `Media__R2Endpoint` (URL HTTPS sem o bucket), `Media__Bucket`, `Media__AccessKeyId` e `Media__SecretAccessKey` com os dados S3, sem o token da API. Execute `docker compose up -d --build --no-deps webapi worker` para aplicar aos dois serviços. O bucket pode permanecer privado. A troca não migra arquivos existentes: para preservar as imagens já vinculadas, copie os arquivos do volume `worker-media` da pasta `media` para o prefixo `media/` no bucket, mantendo os nomes.
 
 Downloads aceitam somente HTTPS e hosts permitidos, sem redirecionamentos, com limites de tempo/tamanho e validação de assinatura. Arquivos são endereçados por hash e nunca substituem fotos oficiais. Falhas mantêm a última referência válida e serão tentadas novamente. Upload seguido de falha no banco pode deixar objeto órfão; a limpeza será tratada posteriormente.
 

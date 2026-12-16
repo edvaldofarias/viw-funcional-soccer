@@ -44,6 +44,9 @@ public sealed class VersusTests
             new(null, "Sem equipe", Guid.NewGuid(), 1, 0, 1, 1, true)
         ];
         fixture.Api.PlayerList = [new(FixtureApi.PlayerId, "leo", "Léo Unificado", null), new(cardPlayerId, "duda", "Duda Unificada", null)];
+        var registration = new RosterPlayerResponse(new(Guid.NewGuid(), "leo", "Léo", null), "Léo", null, null, DateTimeOffset.UtcNow, null, new(0, 0, 0, 1, 0, 0));
+        fixture.Api.RosterPlayers = [registration, registration];
+        fixture.Api.AwayRosterPlayers = [registration with { Player = new(Guid.NewGuid(), "leo", "Leonardo", null) }];
         var home = new TeamResponse(FixtureApi.HomeId, "Aurora", null);
         var away = new TeamResponse(FixtureApi.AwayId, "Estrela", null);
         fixture.Api.Overview = new([], [new(home, 1, null, 3, 2, 1, 0, 7, 2), new(away, 2, null, 3, 1, 1, 1, 4, 5)]);
@@ -57,6 +60,9 @@ public sealed class VersusTests
         using var client = fixture.CreateClient();
         var url = $"/versus?tipo=equipes&esquerda={FixtureApi.EditionId}:{FixtureApi.HomeId}&direita={FixtureApi.EditionId}:{FixtureApi.AwayId}";
         var html = WebUtility.HtmlDecode(await client.GetStringAsync(url));
+        html.ShouldContain("Jogadores em comum (1)");
+        html.ShouldContain("href=\"/wiki/jogadores/leo\"");
+        html.ShouldContain("<h3>Léo Unificado</h3>");
         var goals = Metric(html, "Gols pró", "7", "4");
         goals.Groups[1].Value.ShouldContain("favorable");
         goals.Groups[2].Value.ShouldContain("unfavorable");
@@ -68,7 +74,9 @@ public sealed class VersusTests
         draws.Groups[2].Value.ShouldContain("""class="versus-indicator equal" aria-hidden="true">=</span>""");
         draws.Groups[1].Value.ShouldContain("Valores iguais");
         draws.Groups[2].Value.ShouldContain("Valores iguais");
-        Metric(html, "Títulos na edição", "1", "0");
+        var positions = Metric(html, "Posição na edição", "1", "2");
+        positions.Groups[1].Value.ShouldContain("favorable");
+        positions.Groups[2].Value.ShouldContain("unfavorable");
         Metric(html, "Gols nos confrontos", "2", "1");
         Metric(html, "Cartões amarelos", "2", "3");
         Metric(html, "Cartões vermelhos", "0", "2");
@@ -100,7 +108,40 @@ public sealed class VersusTests
         html.ShouldNotContain("aria-label=\"Tipos de estatística\"");
         fixture.Api.Archived = false;
         var active = WebUtility.HtmlDecode(await client.GetStringAsync(url));
-        Metric(active, "Títulos na edição", "—", "—").Value.ShouldNotContain("versus-indicator");
+        Metric(active, "Posição na edição", "1", "2");
+    }
+
+    [Fact]
+    public async Task Shared_players_include_two_or_more_distinct_campaigns_with_confirmed_appearances()
+    {
+        await using var fixture = new PortalFixture();
+        var third = new TeamResponse(Guid.NewGuid(), "Sol", null);
+        var fourth = new TeamResponse(Guid.NewGuid(), "Lua", null);
+        fixture.Api.PreviousEditionMatchRows = [];
+        fixture.Api.PreviousEditionOverview = new([], [new(third, 1, null, 1, 1, 0, 0, 1, 0), new(fourth, 2, null, 1, 0, 0, 1, 0, 1)]);
+        var player = new PlayerResponse(FixtureApi.PlayerId, "leo", "Léo", null);
+        var other = new PlayerResponse(Guid.NewGuid(), "bia", "Bia", null);
+        fixture.Api.PlayerList = [player, other];
+        var played = new RosterPlayerResponse(player, "Léo", null, null, DateTimeOffset.UtcNow, null, new(0, 0, 0, 1, 0, 0));
+        var twice = played with { Player = other };
+        fixture.Api.RosterPlayers = [played, twice, twice];
+        fixture.Api.AwayRosterPlayers = [played, twice];
+        fixture.Api.PreviousRosters[third.Id] = [played];
+        fixture.Api.PreviousRosters[fourth.Id] = [played with { Statistics = new(0, 0, 0, 0, 1, 0) }];
+        using var client = fixture.CreateClient();
+        var url = $"/versus?tipo=equipes&esquerda={FixtureApi.EditionId}:{FixtureApi.HomeId}&direita={FixtureApi.EditionId}:{FixtureApi.AwayId}" +
+            $"&extra={FixtureApi.PreviousEditionId}:{third.Id}&extra={FixtureApi.PreviousEditionId}:{fourth.Id}";
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync(url));
+        html.ShouldContain("Jogadores em comum (2)");
+        var cards = html.Split("class=\"versus-common\"")[1].Split("</a>");
+        cards[1].ShouldContain("Bia");
+        cards[1].ShouldContain("2 de 4 times");
+        var card = cards[0];
+        card.ShouldContain("Léo");
+        card.ShouldContain("3 de 4 times");
+        card.ShouldContain("Sol");
+        card.ShouldContain("Copa Anterior · 2025");
+        card.ShouldNotContain("Lua");
     }
 
     [Fact]
@@ -119,7 +160,7 @@ public sealed class VersusTests
         var edition = new EditionResponse(FixtureApi.EditionId, Guid.Empty, FixtureApi.Slug, "Copa de Teste", 2026, 2, "Active", "America/Sao_Paulo", null, null);
         fixture.Api.PlayerHistories = new()
         {
-            [first.Slug] = [new(edition, new(FixtureApi.HomeId, "Aurora", null), "Original", DateTimeOffset.UtcNow, null)],
+            [first.Slug] = [new(edition, new(FixtureApi.HomeId, "Aurora", null), "Original", DateTimeOffset.UtcNow, null, Statistics: new(0, 0, 0, 1, 0, 0))],
             [second.Slug] = [new(edition, new(FixtureApi.AwayId, "Estrela", null), "Original", DateTimeOffset.UtcNow, null)]
         };
         fixture.Api.MatchPlayers =
@@ -131,6 +172,7 @@ public sealed class VersusTests
         var url = $"/versus?tipo=jogadores&esquerda={first.Id}&direita={second.Id}";
         var html = WebUtility.HtmlDecode(await client.GetStringAsync(url));
         Metric(html, "Gols", "12", "8");
+        html.ShouldContain("Nenhum time em comum na mesma edição.");
         Metric(html, "Títulos", "2", "1");
         Metric(html, "Gols nos confrontos", "1", "0*").Value.ShouldNotContain("versus-indicator");
         var direct = html.Substring(html.IndexOf("<h2>Confrontos diretos</h2>", StringComparison.Ordinal));
@@ -149,8 +191,14 @@ public sealed class VersusTests
         missing.ShouldContain("Nenhum confronto direto confirmado encontrado.");
         missing.ShouldNotContain("versus-mini-sheet");
         fixture.Api.MatchPlayers[1] = fixture.Api.MatchPlayers[1] with { Appearances = 1, TeamId = FixtureApi.HomeId };
+        var shared = fixture.Api.PlayerHistories[first.Slug][0];
+        fixture.Api.PlayerHistories[second.Slug] = [shared, shared];
         var sameTeam = WebUtility.HtmlDecode(await client.GetStringAsync(url));
+        sameTeam.ShouldContain("Times em comum (1)");
+        sameTeam.ShouldContain($"href=\"/campeonatos/{edition.Slug}/equipes/{FixtureApi.HomeId}\"");
+        sameTeam.ShouldContain("Copa de Teste · 2026");
         sameTeam.ShouldContain("Nenhum confronto direto confirmado encontrado.");
+        fixture.Api.PlayerHistories[second.Slug] = [shared with { Team = new(FixtureApi.AwayId, "Estrela", null) }];
         fixture.Api.MatchPlayers =
         [
             fixture.Api.MatchPlayers[0], fixture.Api.MatchPlayers[0] with { TeamId = FixtureApi.AwayId },
@@ -181,6 +229,47 @@ public sealed class VersusTests
         Regex.Matches(html, "Súmula indisponível para esta equipe.").Count.ShouldBe(2);
         Metric(html, "Gols nos confrontos", "—", "—");
         Metric(html, "Cartões amarelos", "—", "—");
+    }
+
+    [Fact]
+    public async Task Eight_players_include_teams_shared_by_two_and_each_opposing_game_appears_once()
+    {
+        await using var fixture = new PortalFixture();
+        var players = Enumerable.Range(1, 8).Select(i => new PlayerResponse(Guid.NewGuid(), $"p{i}", $"Atleta {i}", null)).ToArray();
+        fixture.Api.PlayerList = players;
+        fixture.Api.PlayerDetails = players.ToDictionary(p => p.Slug, p =>
+            new PlayerDetailResponse(p, new(p == players[7] ? 10 : 2, 1, 0, 4, 0, 0)));
+        var edition = new EditionResponse(FixtureApi.EditionId, Guid.Empty, FixtureApi.Slug, "Copa", 2026, 2, "Active", "America/Sao_Paulo", null, null);
+        var home = new PlayerHistoryResponse(edition, new(FixtureApi.HomeId, "Aurora", null), "Original", DateTimeOffset.UtcNow, null,
+            Statistics: new(0, 0, 0, 1, 0, 0));
+        var away = home with { Team = new(FixtureApi.AwayId, "Estrela", null) };
+        fixture.Api.PlayerHistories = players.ToDictionary(p => p.Slug, _ => new[] { home });
+        fixture.Api.PlayerHistories[players[2].Slug] = [home, away with { Statistics = new(0, 0, 0, 0, 1, 0) }];
+        fixture.Api.PlayerHistories[players[6].Slug] = [away, away];
+        fixture.Api.PlayerHistories[players[7].Slug] = [away];
+        fixture.Api.MatchPlayers =
+        [
+            new(players[0].Id, players[0].Name, FixtureApi.HomeId, 0, 0, 0, 1, true),
+            new(players[1].Id, players[1].Name, FixtureApi.HomeId, 0, 0, 0, 1, true),
+            new(players[7].Id, players[7].Name, FixtureApi.AwayId, 0, 0, 0, 1, true)
+        ];
+        using var client = fixture.CreateClient();
+        var url = $"/versus?tipo=jogadores&esquerda={players[0].Id}&direita={players[1].Id}" +
+            string.Concat(players.Skip(2).Select(p => $"&extra={p.Id}"));
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync(url));
+        html.ShouldContain("Times em comum (2)");
+        var card = html.Split("<h3>Estrela</h3>")[1].Split("</a>")[0];
+        card.ShouldContain("2 de 8 jogadores");
+        card.ShouldContain("Atleta 7");
+        card.ShouldContain("Atleta 8");
+        card.ShouldNotContain("Atleta 3");
+        html.ShouldContain("1 confronto(s)");
+        Regex.Matches(html, """<article class="versus-match">""").Count.ShouldBe(1);
+        Regex.Matches(html, """<div class="versus-side">""").Count.ShouldBe(8);
+        var goals = html.Split("<h3>Gols</h3>")[1].Split("</h3>")[0];
+        Regex.Matches(goals, "versus-cell best").Count.ShouldBe(1);
+        goals.ShouldContain("<strong>10</strong>");
+        (await client.GetAsync(url + $"&extra={Guid.NewGuid()}")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]

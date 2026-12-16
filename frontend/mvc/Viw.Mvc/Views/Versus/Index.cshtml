@@ -1,35 +1,109 @@
 @model VersusPage
+@{
+    var campaigns = Model.Type == "equipes";
+    var group = Model.Sides.Count > 2;
+    var subject = campaigns ? "Campanha" : "Jogador";
+}
 <section class="shell page-header">
     <p class="eyebrow">LADO A LADO</p>
     <h1>Versus<span class="accent">.</span></h1>
-    <p>Compare campanhas e jogadores da VIW.</p>
+    <p>Compare de 2 a @VersusPage.MaxSides campanhas ou jogadores da VIW.</p>
 </section>
 <section class="shell section section-tight">
     <nav class="segment-nav" aria-label="Tipo de comparação">
         <a href="/versus?tipo=equipes" class="@(Model.Type == "equipes" ? "active" : "")" aria-current="@(Model.Type == "equipes" ? "page" : null)">Campanhas</a>
         <a href="/versus?tipo=jogadores" class="@(Model.Type == "jogadores" ? "active" : "")" aria-current="@(Model.Type == "jogadores" ? "page" : null)">Jogadores</a>
     </nav>
-    <form class="filter-bar" action="/versus" method="get">
+    <form class="filter-bar versus-form" action="/versus" method="get" data-limit="@VersusPage.MaxSides" data-subject="@subject">
         <input type="hidden" name="tipo" value="@Model.Type" />
-        <div class="grow"><label for="esquerda">@(Model.Type == "equipes" ? "Primeira campanha" : "Primeiro jogador")</label><select id="esquerda" name="esquerda" required><option value="">Selecione</option>@foreach (var option in Model.Options) { <option value="@option.Id" selected="@(option.Id == Model.LeftId)">@option.Name</option> }</select></div>
-        <div class="grow"><label for="direita">@(Model.Type == "equipes" ? "Segunda campanha" : "Segundo jogador")</label><select id="direita" name="direita" required><option value="">Selecione</option>@foreach (var option in Model.Options) { <option value="@option.Id" selected="@(option.Id == Model.RightId)">@option.Name</option> }</select></div>
+        <div class="versus-fields">
+            @for (var i = 0; i < Model.Selection.Count; i++) {
+                var field = i == 0 ? "esquerda" : i == 1 ? "direita" : "extra";
+                <div class="versus-field">
+                    <label for="side-@i">@subject @(i + 1)</label>
+                    <select id="side-@i" name="@field" required>
+                        <option value="">Selecione</option>
+                        @foreach (var option in Model.Options) { <option value="@option.Id" selected="@(option.Id == Model.Selection[i])">@option.Name</option> }
+                    </select>
+                    <button type="button" data-remove hidden aria-label="Remover @subject @(i + 1)">×</button>
+                </div>
+            }
+        </div>
+        <button class="button button-secondary" type="button" data-add hidden>+ Adicionar @(campaigns ? "campanha" : "jogador")</button>
         <button class="button button-primary" type="submit">Comparar <span aria-hidden="true">↗</span></button>
     </form>
     @if (Model.Error != null) { <p class="notice" role="alert">@Model.Error</p> }
-    @if (Model.Left != null && Model.Right != null) {
-        <aside class="notice"><span class="notice-icon" aria-hidden="true">i</span><p>@(Model.Type == "equipes" ? "Campanhas são comparadas por edição. Títulos usam a classificação final das edições encerradas; posição desconhecida ou edição em andamento aparece como —. Pontos: três por vitória e um por empate; pênaltis não contam." : "Totais da carreira vinculada, sujeitos à disponibilidade das súmulas. Títulos usam a classificação final das edições encerradas. Jogos e resultados exigem presença confirmada; cartões usam agregados disponíveis.")</p></aside>
+    @if (Model.Sides.Count > 0) {
+        <aside class="notice"><span class="notice-icon" aria-hidden="true">i</span><p>@(campaigns ? "A posição é a classificação geral da equipe na edição. Quanto menor o número, melhor. Em edições em andamento, a posição é provisória. O símbolo — indica posição desconhecida. Pontos: três por vitória e um por empate; pênaltis não contam." : "Totais da carreira vinculada, sujeitos à disponibilidade das súmulas. Títulos usam a classificação final das edições encerradas. Jogos e resultados exigem presença confirmada; cartões usam agregados disponíveis.")</p></aside>
+        <div class="@(group ? "versus-group" : "versus-pair")" style="--sides: @Model.Sides.Count">
         <div class="versus-sides">
-            @foreach (var side in new[] { Model.Left, Model.Right }) {
+            @foreach (var side in Model.Sides) {
                 <div class="versus-side">
                     <viw-avatar kind="@side.AvatarKind" entity-id="@side.Id" edition-id="@side.EditionId" name="@side.Name" class="@(side.AvatarKind == "teams" ? "team-avatar large" : "avatar large")"></viw-avatar>
                     <div><h3>@side.Name</h3><p>@side.Subtitle</p></div>
                 </div>
             }
         </div>
-        <p class="result-count">↑ indica vantagem; ↓ indica desvantagem; = indica valores iguais. Em derrotas, gols contra e cartões, o menor valor é favorável. Dados parciais ou indisponíveis não têm indicador.</p>
+        <p class="result-count">@(group ? "Verde indica o melhor resultado conhecido em cada categoria, incluindo empates." : "↑ indica vantagem; ↓ indica desvantagem; = indica valores iguais.") Em derrotas, gols contra e cartões, o menor valor é favorável. Dados parciais ou indisponíveis não têm indicador.</p>
         <div class="versus-metrics" aria-label="Comparação de estatísticas">
             @foreach (var metric in Model.Metrics) {
-                <partial name="_VersusMetric" model="metric" />
+                if (!group) {
+                    <partial name="_VersusMetric" model="metric.Pair" />
+                } else {
+                    var best = metric.Best;
+                    <div class="versus-row">
+                        <h3>@metric.Label</h3>
+                        @for (var i = 0; i < Model.Sides.Count; i++) {
+                            var side = Model.Sides[i];
+                            var value = metric.Values[i];
+                            var leader = value.HasValue && value == best;
+                            <div class="versus-cell @(leader ? "best" : "")">
+                                <span>@side.Name @if (campaigns) { <small>@side.Subtitle</small> }</span>
+                                <strong>@(value?.ToString() ?? "—")</strong>
+                                @if (leader) { <span class="sr-only">Melhor resultado</span> }
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        </div>
+        </div>
+        <div class="section-heading"><h2>@(campaigns ? "Jogadores em comum" : "Times em comum") (@(campaigns ? Model.SharedPlayers.Count : Model.SharedTeams.Count))</h2></div>
+        @if (campaigns) {
+            <p class="result-count">Jogadores com presença confirmada em pelo menos 2 dos times selecionados.</p>
+        } else {
+            <p class="result-count">Times em que pelo menos 2 dos jogadores selecionados tiveram presença confirmada na mesma edição, mesmo em partidas diferentes.</p>
+        }
+        <div class="versus-common">
+            @foreach (var shared in Model.SharedPlayers) {
+                var player = shared.Player;
+                <a href="@PortalRoutes.Player(player.Slug)" class="versus-side">
+                    <viw-avatar kind="players" entity-id="@player.Id" name="@player.Name" class="avatar"></viw-avatar>
+                    <h3>@player.Name</h3>
+                    <strong>@shared.Teams.Count de @Model.Sides.Count times</strong>
+                    @foreach (var team in shared.Teams) {
+                        <div class="versus-played-for">
+                            <viw-avatar kind="teams" entity-id="@team.Id" edition-id="@team.EditionId" name="@team.Name" class="team-avatar"></viw-avatar>
+                            <div><b>@team.Name</b><p>@team.Subtitle</p></div>
+                        </div>
+                    }
+                </a>
+            }
+            @foreach (var entry in Model.SharedTeams) {
+                <a href="@PortalRoutes.Team(entry.Edition.Slug, entry.Team.Id)" class="versus-side">
+                    <viw-avatar kind="teams" entity-id="@entry.Team.Id" edition-id="@entry.Edition.Id" name="@entry.Team.Name" class="team-avatar"></viw-avatar>
+                    <div><h3>@entry.Team.Name</h3><p>@entry.Edition.Name · @entry.Edition.Year</p></div>
+                    <strong>@entry.Players.Count de @Model.Sides.Count jogadores</strong>
+                    @foreach (var player in entry.Players) {
+                        <div class="versus-played-for">
+                            <viw-avatar kind="players" entity-id="@player.Id" name="@player.Name" class="avatar"></viw-avatar>
+                            <b>@player.Name</b>
+                        </div>
+                    }
+                </a>
+            }
+            @if (Model.SharedPlayers.Count == 0 && Model.SharedTeams.Count == 0) {
+                <p class="result-count">@(campaigns ? "Nenhum jogador em comum com presenças confirmadas." : "Nenhum time em comum na mesma edição.")</p>
             }
         </div>
         <div class="section-heading"><div><p class="eyebrow">FRENTE A FRENTE</p><h2>Confrontos diretos</h2></div></div>
@@ -39,13 +113,19 @@
         } else {
             var known = Model.Matches.Where(x => x.Match.HomeScore != null && x.Match.AwayScore != null).ToArray();
             var draws = known.Count(x => x.Match.HomeScore == x.Match.AwayScore);
-            <div class="versus-metrics">
-                @foreach (var metric in Model.DirectMetrics) {
-                    <partial name="_VersusMetric" model="metric" />
-                }
-            </div>
+            @if (!group) {
+                <div class="versus-metrics">
+                    @foreach (var metric in Model.DirectMetrics) {
+                        <partial name="_VersusMetric" model="metric" />
+                    }
+                </div>
+            }
             <p class="result-count">@Model.Matches.Count confronto(s) · @draws empate(s) · @known.Length placar(es) conhecido(s). Placar desconhecido não entra nas vitórias ou empates.</p>
-            <p class="result-count">@(Model.Type == "equipes" ? "Gols usam os placares; cartões somam os registros das súmulas por equipe." : "Gols e cartões são individuais, somados somente nas súmulas dos confrontos.") * indica total parcial; — indica dados indisponíveis. Registros ausentes podem reduzir os totais.</p>
+            @if (group) {
+                <p class="result-count">Cada partida aparece uma vez. Para ver os totais de um duelo, compare apenas duas opções.</p>
+            } else {
+                <p class="result-count">@(campaigns ? "Gols usam os placares; cartões somam os registros das súmulas por equipe." : "Gols e cartões são individuais, somados somente nas súmulas dos confrontos.") * indica total parcial; — indica dados indisponíveis. Registros ausentes podem reduzir os totais.</p>
+            }
             <div class="versus-matches">
                 @foreach (var item in Model.Matches) {
                     var game = item.Match;
@@ -75,6 +155,6 @@
             </div>
         }
     } else if (Model.Error == null) {
-        <div class="empty-state"><p>Escolha duas @(Model.Type == "equipes" ? "campanhas" : "identidades de jogadores") para comparar.</p></div>
+        <div class="empty-state"><p>Escolha de 2 a @VersusPage.MaxSides @(campaigns ? "campanhas" : "jogadores") para comparar.</p></div>
     }
 </section>

@@ -19,7 +19,8 @@
         ("Times", new[] {
             ("campanhas", "Melhores campanhas"), ("ataques", "Melhores ataques"),
             ("defesas", "Melhores defesas"), ("sem-sofrer", "Jogos sem sofrer gols"),
-            ("invencibilidade", "Invencibilidade"), ("cartoes-equipes", "Cartões por equipe")
+            ("invencibilidade", "Invencibilidade"), ("sem-vitoria", "Maior sequência sem vitória"),
+            ("cartoes-equipes", "Cartões por equipe")
         })
     };
     var current = groups.Single(group => group.Categories.Any(category => category.Id == Model));

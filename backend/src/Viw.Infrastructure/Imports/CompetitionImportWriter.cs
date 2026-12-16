@@ -73,9 +73,9 @@ public sealed partial class CompetitionImportWriter(ViwDbContext db)
                 phase = new CompetitionPhase { EditionId = editionId, ExternalId = phaseKey, Name = "Fase " + (phases.Count + 1), SortOrder = phases.Count + 1 };
                 phases.Add(phaseKey, phase); db.Add(phase);
             }
-            if (definition?.PhaseNames.TryGetValue(phaseKey, out var officialName) == true)
+            var officialName = definition?.PhaseNames.GetValueOrDefault(phaseKey);
+            if (definition is not null && officialName is not null)
             {
-                if (phase.Name.StartsWith("Fase ", StringComparison.Ordinal)) phase.Name = officialName;
                 phase.SortOrder = definition.PhaseNames.Keys.ToList().IndexOf(phaseKey) + 1;
             }
             // O cadastro fs contém o título oficial. As chaves são IDs cronológicos
@@ -86,6 +86,9 @@ public sealed partial class CompetitionImportWriter(ViwDbContext db)
                 if (!string.IsNullOrWhiteSpace(title)) phase.Name = title.Trim();
                 phase.SortOrder = core.Phases.Keys.OrderBy(x => x, StringComparer.Ordinal).ToList().IndexOf(phaseKey) + 1;
             }
+            if (officialName is not null && (phase.Name.StartsWith("Fase ", StringComparison.Ordinal) ||
+                phase.Name.Equals($"{phase.SortOrder}º Fase", StringComparison.OrdinalIgnoreCase)))
+                phase.Name = officialName;
             CompetitionRound? round = null;
             var roundKey = CopaFacilValidation.BoundedText(item.Value.RoundId, 128);
             if (roundKey is not null)

@@ -750,8 +750,51 @@ p {
 .filter-bar .text-link {
   align-self: center;
 }
+.match-calendar {
+  margin-bottom: 24px;
+}
+.calendar-controls,
+.calendar-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.match-calendar a {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  text-align: center;
+  font-size: 13px;
+}
+.calendar-stages a {
+  flex: 1 1 108px;
+}
+.calendar-stages small {
+  display: block;
+  margin-bottom: 3px;
+}
+.match-calendar a:hover {
+  border-color: var(--green);
+}
+.match-calendar a[aria-current] {
+  background: var(--ink);
+  color: var(--lime);
+}
 .match-filters > div {
   flex: 1;
+}
+.match-filters select {
+  max-width: none;
+}
+.match-filters select,
+.filter-bar.match-filters > .button,
+.filter-bar.match-filters > .text-link {
+  min-height: 46px;
+}
+.match-filters > .text-link {
+  align-self: flex-end;
 }
 .result-count {
   font-size: 12px;
@@ -1355,6 +1398,90 @@ body:has(.player-dialog[open]) {
 .segment-nav > a.active {
   background: var(--ink);
   color: white;
+}
+.versus-form [hidden] { display: none; }
+.versus-form .versus-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+  width: 100%;
+}
+.versus-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.versus-field label { grid-column: 1 / -1; }
+.versus-form select { max-width: none; min-width: 0; }
+.versus-field button {
+  width: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 22px;
+  cursor: pointer;
+}
+.versus-form [type="submit"] { margin-left: auto; }
+.versus-group .versus-sides { grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); }
+.versus-group .versus-side h3 { font-size: 14px; }
+.versus-row {
+  display: grid;
+  gap: 6px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.versus-row h3 { font-size: 14px; margin: 0; align-self: center; }
+.versus-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.versus-cell small { display: block; }
+.versus-cell strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.versus-cell.best { color: #326328; background: #e7f2da; }
+@media (min-width: 960px) {
+  .versus-group .versus-sides, .versus-row {
+    grid-template-columns: 130px repeat(var(--sides), minmax(0, 1fr));
+    gap: 6px;
+  }
+  .versus-group .versus-sides {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--paper);
+    padding-block: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .versus-group .versus-sides::before { content: ""; }
+  .versus-cell { justify-content: center; }
+  .versus-cell > span:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.versus-common {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+  margin-bottom: 32px;
+}
+.versus-common > p { grid-column: 1 / -1; }
+.versus-common a { padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
+.versus-common a:hover { border-color: currentColor; }
+.versus-played-for {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .versus-sides {
   display: grid;
@@ -2841,9 +2968,18 @@ body:has(.player-dialog[open]) {
 .institution-training {
   padding-bottom: 80px;
 }
-.training-contact {
+.institution-training .trial-contact {
   margin-top: 28px;
-  background: #102d43;
+}
+.button.trial-contact {
+  gap: 10px;
+  background: #087a46;
+  color: #fff;
+}
+.button.trial-contact:hover,
+.button.trial-contact:focus-visible {
+  background: #056138;
+  color: #fff;
 }
 .institution-instagram h2 em {
   color: #17618b;
@@ -2923,6 +3059,29 @@ body:has(.player-dialog[open]) {
   color: #102d43;
   font-size: 0.8rem;
   padding: 12px;
+}
+.instagram-highlights {
+  display: grid;
+  gap: 24px;
+  align-items: center;
+  padding: clamp(16px, 3vw, 36px);
+  background: #edf5fa;
+  color: #102d43;
+  border-radius: var(--radius);
+}
+.instagram-highlights img {
+  display: block;
+  width: 100%;
+  max-width: 405px;
+  height: auto;
+  margin-inline: auto;
+  border-radius: 12px;
+}
+@media (min-width: 800px) {
+  .instagram-highlights {
+    grid-template-columns: minmax(0, 405px) 1fr;
+    gap: 4%;
+  }
 }
 .instagram-feed-notice {
   padding: 24px;
@@ -3274,6 +3433,22 @@ html {
   }
 }
 
+img {
+  transition: opacity 350ms ease-out, filter 350ms ease-out;
+}
+body img.is-loading {
+  background: linear-gradient(105deg, #dfe5df 30%, #f7f8f5 50%, #dfe5df 70%) 100% 0 / 250% 100%;
+  animation: image-loading 1.5s linear infinite;
+  opacity: 0.55;
+  filter: blur(3px);
+  color: transparent;
+}
+@keyframes image-loading {
+  to { background-position: -100% 0; }
+}
+.wiki-infobox > figure > img.is-loading {
+  aspect-ratio: 5 / 6;
+}
 .media-avatar {
   position: relative;
   overflow: hidden;

@@ -11,6 +11,23 @@ namespace Viw.IntegrationTests.Imports;
 public sealed class ImportCoordinatorTests
 {
     [SqlServerFact]
+    public async Task Catalog_replaces_numbered_phase_but_preserves_specific_source_title()
+    {
+        await using var database = await SqlServerTestDatabase.CreateAsync();
+        var source = new FixtureSource { Phase = "fase-1", PhaseTitle = "1º Fase" };
+        var definition = new EditionDefinition {
+            Slug = "fixture-import", Name = "Copa de teste", ExternalId = "fixture", Year = 2026, Semester = 1 };
+        var coordinator = Create(database, source, definition);
+        (await coordinator.RunAsync(default)).Failed.ShouldBe(0);
+        definition.PhaseNames["fase-1"] = "Quartas de final";
+        (await coordinator.RunAsync(default)).Failed.ShouldBe(0);
+        (await database.Context.CompetitionPhaseRecords.AsNoTracking().SingleAsync()).Name.ShouldBe("Quartas de final");
+        source.PhaseTitle = "Grande Final";
+        (await coordinator.RunAsync(default)).Failed.ShouldBe(0);
+        (await database.Context.CompetitionPhaseRecords.AsNoTracking().SingleAsync()).Name.ShouldBe("Grande Final");
+    }
+
+    [SqlServerFact]
     public async Task Repeated_import_is_idempotent_and_corrected_result_rebuilds_statistics()
     {
         // Arrange
@@ -281,6 +298,7 @@ public sealed class ImportCoordinatorTests
     private sealed class FixtureSource : IChampionshipSource
     {
         public int Goals { get; set; } = 1;
+        public string PhaseTitle { get; set; } = "Grande Final";
         public bool FailDetails { get; set; }
         public string? Phase { get; set; }
         public bool CrossedGroups { get; set; }
@@ -298,7 +316,7 @@ public sealed class ImportCoordinatorTests
             {
                 "fs" => Knockout
                     ? new Dictionary<string,object> { ["fase-1"] = new { title = "Primeira fase" }, ["fase-2"] = new { title = "Quartas de final" } }
-                    : new Dictionary<string,object> { [Phase ?? "unassigned"] = new { title = "Grande Final" } },
+                    : new Dictionary<string,object> { [Phase ?? "unassigned"] = new { title = PhaseTitle } },
                 "info" => new { name = "Copa de teste" },
                 "teams" => CrossedGroups || RoundRobin
                     ? new { home = new { name = "Casa" }, away = new { name = "Fora" }, extra1 = new { name = "Extra Um" }, extra2 = new { name = "Extra Dois" } }

@@ -4,7 +4,8 @@
         ("campanhas", "Melhores campanhas"), ("duplas", "Duplas artilheiras"),
         ("trios", "Trios artilheiros"), ("ataques", "Melhores ataques"),
         ("defesas", "Melhores defesas"), ("sem-sofrer", "Jogos sem sofrer gols"),
-        ("invencibilidade", "Invencibilidade"), ("cartoes-equipes", "Cartões por equipe"),
+        ("invencibilidade", "Invencibilidade"), ("sem-vitoria", "Maior sequência sem vitória"),
+        ("cartoes-equipes", "Cartões por equipe"),
         ("cartoes-jogadores", "Cartões por jogador"), ("artilheiros", "Artilheiros por copa"),
         ("gols", "Mais gols"), ("gols-por-jogo", "Mais gols em um jogo"), ("hat-tricks", "Mais hat-tricks"),
         ("goleiros-menos-vazados", "Goleiros menos vazados"), ("goleiros-artilheiros", "Goleiros artilheiros"),
@@ -47,7 +48,8 @@
             case "ataques": <text>Ordenados pela média de gols marcados por partida encerrada com placar conhecido.</text> break;
             case "defesas": <text>Ordenadas pela menor média de gols sofridos por partida encerrada com placar conhecido.</text> break;
             case "sem-sofrer": <text>Partidas encerradas com placar conhecido em que a equipe não sofreu gols.</text> break;
-            case "invencibilidade": <text>Maior sequência de jogos sem derrota em cada campanha, em ordem de data. Ordene a coluna de sequência para ver os menores valores. Campanhas com datas ou placares desconhecidos ou datas empatadas são omitidas; pênaltis não contam como derrota.</text> break;
+            case "invencibilidade": <text>Maior sequência sem derrota com pelo menos uma vitória. Empates antes e depois da vitória contam. Sem vitória, a sequência é zero. Desconsideramos pênaltis e omitimos campanhas com placares desconhecidos ou ordem dos jogos incerta.</text> break;
+            case "sem-vitoria": <text>Maior sequência sem vitória com pelo menos uma derrota. Quando o time perde, contam também os empates desde a última vitória ou o início da campanha. A próxima vitória encerra a sequência. Desconsideramos pênaltis e omitimos campanhas com placares desconhecidos ou ordem dos jogos incerta.</text> break;
             case "cartoes-equipes": <text>Totais da edição são usados quando o cadastro pertence a uma única equipe e as súmulas identificam os cadastros; caso contrário, usam-se as súmulas por equipe. Valores com atribuição incerta são indicados como parciais. Dados incompletos podem reduzir os totais.</text> break;
             case "cartoes-jogadores": <text>Jogadores unificados aparecem em uma única linha, somando os cartões de todas as copas; cadastros sem vínculo aparecem por edição. Jogos são as presenças confirmadas nas súmulas. Os agregados de edições encerradas substituem os cartões das súmulas quando disponíveis.</text> break;
             case "gols": <text>Gols registrados nas súmulas de partidas encerradas. Jogadores unificados somam todas as copas em uma única linha; cadastros sem vínculo aparecem por edição. A média usa os jogos com presença confirmada; em caso de empate, a maior média vem primeiro.</text> break;
@@ -103,10 +105,10 @@
                 </tr>
             }</tbody>
         </table></div>
-        } else if (Model.Category is "campanhas" or "invencibilidade") {
+        } else if (Model.Category is "campanhas" or "invencibilidade" or "sem-vitoria") {
         <div class="table-wrap"><table>
             <caption class="sr-only">@title</caption>
-            <thead><tr><th>Posição</th><th>Equipe</th><th>Campeonato</th><th class="numeric">Jogos</th><th class="numeric">Vitórias</th><th class="numeric">Empates</th><th class="numeric">Derrotas</th>@if (Model.Category == "campanhas") { <th class="numeric">Gols pró</th><th class="numeric">Gols contra</th><th class="numeric">Saldo</th><th class="numeric">Pontos</th> } else { <th class="numeric">Sequência invicta (jogos)</th> }</tr></thead>
+            <thead><tr><th>Posição</th><th>Equipe</th><th>Campeonato</th><th class="numeric">Jogos</th><th class="numeric">Vitórias</th><th class="numeric">Empates</th><th class="numeric">Derrotas</th>@if (Model.Category == "campanhas") { <th class="numeric">Gols pró</th><th class="numeric">Gols contra</th><th class="numeric">Saldo</th><th class="numeric">Pontos</th> } else { <th class="numeric">@(Model.Category == "sem-vitoria" ? "Sequência sem vitória (jogos)" : "Sequência invicta (jogos)")</th> }</tr></thead>
             <tbody>@foreach (var entry in Model.Rows.Select((row, index) => (row, index))) {
                 var row = entry.row;
                 var campaign = row.Campaign!;

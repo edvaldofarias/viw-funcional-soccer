@@ -8,6 +8,19 @@ namespace Viw.Mvc.Tests;
 
 public sealed class PortalTests
 {
+    [Fact]
+    public async Task Games_open_the_first_round_without_the_old_wiki_page()
+    {
+        await using var fixture = new PortalFixture();
+        using var client = fixture.CreateClient();
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync($"/campeonatos/{FixtureApi.Slug}/jogos"));
+        html.ShouldContain("<h2>Rodada 1</h2>");
+        html.ShouldNotContain("Memória da copa");
+        fixture.Api.Requests.ShouldContain(x => x.Contains($"roundId={FixtureApi.RoundId:D}"));
+        using var removed = await client.GetAsync($"/wiki/campeonatos/{FixtureApi.Slug}");
+        removed.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
     [Theory]
     [InlineData("/")]
     [InlineData("/estatisticas/invencibilidade")]
@@ -815,7 +828,6 @@ public sealed class PortalTests
     [InlineData("/wiki")]
     [InlineData("/wiki/jogadores")]
     [InlineData("/wiki/jogadores/leo-reis")]
-    [InlineData("/wiki/campeonatos/copa-de-teste-2026")]
     public async Task Public_pages_render_on_server_with_metadata(string path)
     {
         // Arrange
@@ -964,7 +976,8 @@ public sealed class PortalTests
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         html.ShouldContain("Sai do sofá.");
-        html.ShouldContain("Quero conhecer as turmas");
+        html.ShouldContain("Agendar aula experimental");
+        html.ShouldContain("href=\"https://wa.me/message/VEKIJIMYIVQEA1\"");
         html.ShouldContain("https://www.instagram.com/viwfuncionalsoccer/");
         html.ShouldContain("href=\"/campeonatos\"");
         fixture.Api.Requests.ShouldBeEmpty();

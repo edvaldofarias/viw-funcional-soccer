@@ -26,6 +26,7 @@ public sealed class InstagramFeedTests
         using var client = fixture.CreateClient();
         var html = await client.GetStringAsync("/");
         Regex.Matches(html, "class=\"instagram-post\"").Count.ShouldBe(10);
+        html.ShouldNotContain("instagram-highlights");
         html.ShouldContain("/p/post11/");
         html.ShouldNotContain("/p/post1/");
         html.IndexOf("/p/post11/", StringComparison.Ordinal).ShouldBeLessThan(html.IndexOf("/p/post10/", StringComparison.Ordinal));
@@ -49,6 +50,7 @@ public sealed class InstagramFeedTests
         using var first = noToken.CreateClient();
         var unconfigured = WebUtility.HtmlDecode(await first.GetStringAsync("/"));
         unconfigured.ShouldContain("ainda não estão conectadas");
+        unconfigured.ShouldContain("viw-instagram-mosaico");
         noToken.Instagram.Requests.ShouldBeEmpty();
 
         await using var failed = new PortalFixture { InstagramToken = "test-token" };
@@ -56,6 +58,7 @@ public sealed class InstagramFeedTests
         using var second = failed.CreateClient();
         var unavailable = WebUtility.HtmlDecode(await second.GetStringAsync("/"));
         unavailable.ShouldContain("estão temporariamente indisponíveis");
+        unavailable.ShouldContain("viw-instagram-mosaico");
         unavailable.ShouldContain("href=\"https://www.instagram.com/viwfuncionalsoccer/\"");
         unavailable.ShouldNotContain("class=\"instagram-post\"");
     }

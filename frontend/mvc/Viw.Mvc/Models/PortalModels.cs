@@ -17,7 +17,45 @@ public sealed record TeamHighlights(EditionResponse Edition, string Title, IRead
 public sealed record EditionPlayerTrigger(EditionResponse Edition, Guid? SourcePlayerId, string Name, Guid? TeamId = null, Guid? FallbackPlayerId = null, bool ShowPhoto = true);
 public sealed record TeamsPage(EditionDetailResponse Edition, PageResponse<TeamResponse> Teams, Pager Pager);
 public sealed record TeamPage(EditionDetailResponse Edition, TeamDetailResponse Team, PageResponse<RosterPlayerResponse> Players, PageResponse<MatchResponse> Matches, Pager Pager);
-public sealed record MatchesPage(EditionDetailResponse Edition, PageResponse<MatchResponse> Matches, IReadOnlyList<TeamResponse> Teams, MatchFilters Filters, Pager Pager);
+public sealed record MatchesPage(EditionDetailResponse Edition, PageResponse<MatchResponse> Matches, IReadOnlyList<TeamResponse> Teams,
+    MatchFilters Filters, Pager Pager, IReadOnlyList<MatchStage> Stages, int SelectedStage)
+{
+    public string StageUrl(MatchStage? stage)
+    {
+        var query = Filters.Query();
+        query["fase"] = stage?.PhaseId.ToString("D");
+        query["rodada"] = stage?.RoundId?.ToString("D");
+        query["todos"] = stage is null ? "true" : null;
+        return QueryHelpers.AddQueryString(Pager.Path, query) + "#calendario";
+    }
+}
+public sealed record MatchStage(Guid PhaseId, Guid? RoundId, string Group, string Name)
+{
+    public static List<MatchStage> Calendar(EditionDetailResponse edition)
+    {
+        var stages = new List<MatchStage>();
+        foreach (var phase in edition.Phases.OrderBy(p => p.SortOrder).ThenBy(p => p.Id))
+        {
+            if (stages.Count == 0)
+            {
+                foreach (var round in edition.Rounds.Where(r => r.PhaseId == phase.Id).OrderBy(r => r.Number))
+                    stages.Add(new(phase.Id, round.Id, "Primeira fase", $"Rodada {round.Number}"));
+                if (stages.Count == 0) stages.Add(new(phase.Id, null, "Fase", phase.Name));
+                continue;
+            }
+            var name = phase.Name.Trim().ToUpperInvariant() switch
+            {
+                "REPESCAGEM" => "Repescagem",
+                "QUARTAS DE FINAIS" or "4º DE FINAIS" => "Quartas de final",
+                "SEMI FINAIS" or "SEMIFINAIS" => "Semifinais",
+                "FINAL" or "GRANDE FINAL" => "Final",
+                _ => phase.Name
+            };
+            stages.Add(new(phase.Id, null, "Mata-mata", name));
+        }
+        return stages;
+    }
+}
 public sealed record MatchPage(EditionDetailResponse Edition, MatchResponse Match, PageResponse<MatchPlayerResponse> Players, Pager Pager);
 public sealed record PlayerStatsPage(EditionDetailResponse Edition, PageResponse<PlayerStatisticsResponse> Players, Pager Pager);
 public sealed record TeamStatsPage(EditionDetailResponse Edition, PageResponse<TeamStatisticsResponse> Teams, Pager Pager);
@@ -47,6 +85,7 @@ public sealed record Pager(string Path, int Page, int PageSize, int TotalCount, 
 }
 public sealed class MatchFilters
 {
+    public bool Todos { get; set; }
     [Range(1, 100000)] public int Page { get; set; } = 1;
     public Guid? Equipe { get; set; }
     public Guid? Fase { get; set; }

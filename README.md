@@ -248,7 +248,6 @@ Rotas públicas planejadas:
 /campeonatos/la-liga-2026-2/artilharia
 /campeonatos/la-liga-2026-2/premiacoes
 /wiki/jogadores/leo-reis-a81f
-/wiki/campeonatos/copa-do-mundo-2026-1
 /admin
 ```
 

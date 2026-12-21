@@ -20,6 +20,7 @@ public interface IViwQueries
     Task<PlayerDetailResponse?> PlayerAsync(string slug, CancellationToken ct);
     Task<PlayerConnectionsResponse?> PlayerConnectionsAsync(string slug, CancellationToken ct);
     Task<PageResponse<PlayerResultsRankingResponse>> PlayerResultsAsync(PlayerResultsRequest request, CancellationToken ct);
+    Task<PageResponse<PlayerPodiumRankingResponse>> PlayerPodiumsAsync(PlayerResultsRequest request, CancellationToken ct);
     Task<PageResponse<GoalkeeperRankingResponse>> GoalkeepersAsync(PlayerResultsRequest request, CancellationToken ct);
     Task<PageResponse<PlayerHistoryResponse>?> PlayerHistoryAsync(string slug, PageRequest request, CancellationToken ct);
     Task<PageResponse<PlayerStatisticsResponse>?> PlayerStatisticsAsync(string slug, PageRequest request, CancellationToken ct);

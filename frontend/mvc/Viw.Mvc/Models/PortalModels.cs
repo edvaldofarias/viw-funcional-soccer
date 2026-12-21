@@ -7,7 +7,15 @@ namespace Viw.Mvc.Models;
 public sealed record SeoMetadata(string Title, string Description, string CanonicalUrl, string ImageUrl,
     bool NoIndex, string Type = "website", string? JsonLd = null);
 public sealed record PortalError(int Status, string Title, string Message);
-public sealed record HomePage(PageResponse<EditionResponse> Editions);
+public sealed record HomePage(HomeContent Content, InstagramFeed Feed)
+{
+    public HomeSection this[string key] => Content.Sections.First(section => section.Key == key);
+    public string Profile => $"https://www.instagram.com/{Uri.EscapeDataString(Content.Instagram)}/";
+    public string Contact => string.IsNullOrWhiteSpace(Content.Phone)
+        ? "https://wa.me/message/VEKIJIMYIVQEA1"
+        : $"https://wa.me/{Uri.EscapeDataString(Content.Phone)}" +
+          (string.IsNullOrWhiteSpace(Content.Message) ? "" : $"?text={Uri.EscapeDataString(Content.Message)}");
+}
 public sealed record CatalogPage(PageResponse<EditionResponse> Editions, int? Year, Pager Pager);
 public sealed record CupPage(EditionDetailResponse Edition, CompetitionViewResponse Overview,
     IReadOnlyList<PlayerStatisticsResponse> Scorers, IReadOnlyList<AwardResponse> Awards);
@@ -69,9 +77,10 @@ public sealed record HistoricalStatisticsRow(string Name, string Edition, Guid E
     string? SearchText = null, bool Partial = false, IReadOnlyList<HistoricalScorer>? Scorers = null, int? FinishedGames = null,
     IReadOnlyList<string>? Editions = null, string? AvatarKind = null, Guid? AvatarId = null, long? Games = null,
     PlayerResultsResponse? Results = null, decimal TieBreak = 0, string? Extra = null, string? Phase = null,
-    string? MatchName = null, string? MatchUrl = null, GoalkeeperTotalsResponse? Goalkeeping = null);
+    string? MatchName = null, string? MatchUrl = null, GoalkeeperTotalsResponse? Goalkeeping = null,
+    PlayerPodiumResponse? Podium = null);
 public sealed record WikiPlayerPage(PlayerDetailResponse Player, PageResponse<PlayerHistoryResponse> History,
-    PlayerConnectionsResponse Connections, Pager Pager);
+    PlayerConnectionsResponse Connections, Pager Pager, PlayerHistoryResponse? CurrentPodium);
 public sealed record MatchCard(EditionResponse Edition, MatchResponse Match);
 public sealed record Pager(string Path, int Page, int PageSize, int TotalCount, Dictionary<string, string?>? Filters = null)
 {

@@ -8,7 +8,7 @@ namespace Viw.Mvc.Controllers;
 
 public sealed class StatisticsController(ViwApiClient api, SeoService seo) : PortalController(seo)
 {
-    private static readonly string[] HistoricalCategories = ["campanhas", "duplas", "trios", "ataques", "defesas", "sem-sofrer", "invencibilidade", "sem-vitoria", "cartoes-equipes", "cartoes-jogadores", "artilheiros", "gols", "gols-por-jogo", "hat-tricks", "goleiros-menos-vazados", "goleiros-artilheiros", "vitorias", "derrotas", "aproveitamento", "copas-gols", "copas-cartoes", "copas-artilheiros", "goleadas"];
+    private static readonly string[] HistoricalCategories = ["campanhas", "duplas", "trios", "ataques", "defesas", "sem-sofrer", "invencibilidade", "sem-vitoria", "cartoes-equipes", "cartoes-jogadores", "artilheiros", "mais-campeoes", "gols", "gols-por-jogo", "hat-tricks", "goleiros-menos-vazados", "goleiros-artilheiros", "vitorias", "derrotas", "aproveitamento", "copas-gols", "copas-cartoes", "copas-artilheiros", "goleadas"];
     /// <summary>Jogos com resultado exigidos para entrar no ranking de aproveitamento.</summary>
     public const int MinimumRateGames = 5;
 
@@ -41,6 +41,20 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
         var linkedCards = new Dictionary<string, List<(EditionResponse Edition, PlayerStatisticsResponse Entry)>>(StringComparer.Ordinal);
         var playerResults = categoria is "vitorias" or "derrotas" or "aproveitamento" or "gols" or "hat-tricks";
         var goalkeeperRanking = categoria is "goleiros-menos-vazados" or "goleiros-artilheiros";
+        var podiumRanking = categoria == "mais-campeoes";
+        if (podiumRanking)
+        {
+            foreach (var entry in await ViwApiClient.CollectAsync(p => api.PlayerPodiumsAsync(p, edicao, ct)))
+            {
+                var cups = entry.Editions.Select(x => x.Name + " · " + x.Year).ToArray();
+                var linked = !string.IsNullOrEmpty(entry.Player.Slug);
+                rows.Add(new(entry.Player.Name, cups.Length == 1 ? cups[0] : $"{cups.Length} copas", entry.Editions[0].Id,
+                    linked ? PortalRoutes.Player(entry.Player.Slug) : null, string.Join(" ", cups), entry.Podium.Titles,
+                    entry.Podium.Titles.ToString(), Editions: cups.Length > 1 ? cups : null,
+                    AvatarKind: linked ? "players" : "sourceplayers", AvatarId: entry.Player.Id,
+                    TieBreak: entry.Podium.RunnersUp, Podium: entry.Podium));
+            }
+        }
         if (goalkeeperRanking)
         {
             var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
@@ -98,7 +112,7 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
                     Results: extra == null ? results : null, TieBreak: tieBreak, Extra: extra));
             }
         }
-        foreach (var edition in playerResults || goalkeeperRanking ? [] : selected)
+        foreach (var edition in playerResults || goalkeeperRanking || podiumRanking ? [] : selected)
         {
             if (categoria is "cartoes-jogadores" or "artilheiros" or "copas-cartoes" or "copas-artilheiros")
             {
@@ -398,6 +412,7 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
         var ordered = categoria is "defesas" or "goleiros-menos-vazados"
             ? filtered.OrderBy(x => x.Value) : filtered.OrderByDescending(x => x.Value);
         var result = ordered.ThenByDescending(x => x.TieBreak)
+            .ThenByDescending(x => x.Podium?.ThirdPlaces ?? 0)
             .ThenByDescending(x => x.Campaign is null ? 0 : 3L * x.Campaign.Wins + x.Campaign.Draws)
             .ThenByDescending(x => x.Campaign?.GoalsFor ?? 0)
             .ThenByDescending(x => x.Campaign is null ? 0 : x.Campaign.GoalsFor - x.Campaign.GoalsAgainst)

@@ -49,6 +49,8 @@ internal sealed class FixtureApi : HttpMessageHandler
     public bool Fail { get; set; }
     public bool Malformed { get; set; }
     public bool Empty { get; set; }
+    public HomeContent HomePage { get; set; } = HomeContent.Default;
+    public byte[]? HomePhoto { get; set; }
     public CompetitionViewResponse? Overview { get; set; }
     public PlayerTotalsResponse? RosterStatistics { get; set; } = new(4, 2, 1, 3, 0, 0);
     public PlayerDisciplineResponse? RosterDiscipline { get; set; } = new(5, 2);
@@ -75,6 +77,7 @@ internal sealed class FixtureApi : HttpMessageHandler
     public PlayerHistoryResponse[]? PlayerHistory { get; set; }
     public PlayerResponse[]? PlayerList { get; set; }
     public PlayerResultsRankingResponse[] PlayerResultsRows { get; set; } = [];
+    public PlayerPodiumRankingResponse[] PlayerPodiumRows { get; set; } = [];
     public GoalkeeperRankingResponse[] GoalkeeperRows { get; set; } = [];
     public Dictionary<string, PlayerDetailResponse>? PlayerDetails { get; set; }
     public Dictionary<string, PlayerHistoryResponse[]>? PlayerHistories { get; set; }
@@ -113,7 +116,13 @@ internal sealed class FixtureApi : HttpMessageHandler
         }
         var root = "/api/v1/championships/" + Slug;
         HttpResponseMessage response;
-        if (path == "/api/v1/championships")
+        if (path == "/api/v1/home") response = Json(HomePage);
+        else if (path.StartsWith("/api/v1/home/photos/") && HomePhoto is not null)
+        {
+            response = new(HttpStatusCode.OK) { Content = new ByteArrayContent(HomePhoto) };
+            response.Content.Headers.ContentType = new("image/jpeg");
+        }
+        else if (path == "/api/v1/championships")
         {
             var editions = PreviousEditionPlayerStatisticsRows is null && PreviousEditionMatchRows is null ? new[] { Edition } :
                 [Edition, Edition with { Id = PreviousEditionId, Slug = PreviousSlug, Name = "Copa Anterior", Year = 2025 }];
@@ -158,6 +167,9 @@ internal sealed class FixtureApi : HttpMessageHandler
         else if (path == root + "/statistics/teams") response = Paged(TeamStatisticsRows ?? new[] { new TeamStatisticsResponse(Home, 1, 0, 1, 0, 0, 0), new TeamStatisticsResponse(Away, 1, 0, 1, 0, 0, 0) });
         else if (path == root + "/awards" && MissingAward) response = Paged(Array.Empty<AwardResponse>());
         else if (path == root + "/awards") response = Paged(EditionAwards ?? new[] { new AwardResponse(Guid.NewGuid(), "ballon-dor", "Ballon d’Or", "Championship", null, null, PlayerId, PlayerName, null, null, null, DateTimeOffset.UtcNow) });
+        else if (path == "/api/v1/players/rankings/podium")
+            response = Paged(query.TryGetValue("editionId", out var podiumCup)
+                ? PlayerPodiumRows.Where(x => x.Editions.Any(edition => edition.Id.ToString("D") == podiumCup)) : PlayerPodiumRows);
         else if (path == "/api/v1/players/results")
             response = Paged(query.TryGetValue("editionId", out var cup)
                 ? PlayerResultsRows.Where(x => x.Editions.Any(edition => edition.Id.ToString("D") == cup)) : PlayerResultsRows);

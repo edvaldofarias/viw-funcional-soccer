@@ -1,8 +1,15 @@
 using Viw.Contracts.Admin;
+using Viw.Contracts.Catalog;
 namespace Viw.Application.Admin;
 
 public interface IAdminService
 {
+    Task<HomeContent> HomeAsync(bool publishedOnly, CancellationToken ct);
+    Task<byte[]?> HomePhotoAsync(Guid id, bool publishedOnly, CancellationToken ct);
+    Task<HomeContent> SaveHomeAsync(HomeContent content, string actor, CancellationToken ct);
+    Task<Dictionary<string, string>> PlayerNamesAsync(string[] slugs, CancellationToken ct);
+    Task<EditionClosureRow> EditionClosureAsync(Guid id, CancellationToken ct);
+    Task<EditionClosureRow> CloseEditionAsync(Guid id, CloseEditionCommand command, string actor, CancellationToken ct);
     Task<AdminPage<PersonRow>> PeopleAsync(bool coaches, string? search, int page, CancellationToken ct, Guid? editionId = null);
     Task<AdminPage<SourceRow>> SourcesAsync(Guid? editionId, string? search, int page, CancellationToken ct, Guid? teamId = null, bool goalkeepers = false, bool unlinkedOnly = false, Guid? matchId = null);
     Task<IdentityRow> IdentityAsync(Guid id, CancellationToken ct);

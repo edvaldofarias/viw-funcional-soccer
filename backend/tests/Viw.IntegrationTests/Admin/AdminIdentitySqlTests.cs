@@ -9,6 +9,9 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
+using Viw.Application.Admin;
+using Viw.Infrastructure.Admin;
 using Viw.IntegrationTests.Support;
 using Viw.WebApi.Admin;
 
@@ -16,6 +19,62 @@ namespace Viw.IntegrationTests.Admin;
 
 public sealed class AdminIdentitySqlTests
 {
+    [Fact]
+    public async Task Visits_require_a_server_key_group_sessions_and_count_only_page_views()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var key = Guid.NewGuid().ToString("N");
+        var admin = new Mock<IAdminService>();
+        admin.Setup(x => x.PlayerNamesAsync(new[] { "atleta" }, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, string> { ["atleta"] = "Michel" });
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(web => web.UseEnvironment("Development")
+            .ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> {
+                ["ConnectionStrings:ViwDatabase"] = "", ["Visits:Key"] = key
+            })).ConfigureServices(s => {
+                s.AddSingleton(admin.Object);
+                s.RemoveAll<DbContextOptions<AdminIdentityDbContext>>();
+                s.RemoveAll<IDbContextOptionsConfiguration<AdminIdentityDbContext>>();
+                s.AddDbContext<AdminIdentityDbContext>(o => o.UseSqlite(connection));
+            }));
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AdminIdentityDbContext>();
+        await db.Database.EnsureCreatedAsync();
+        var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+        (await roles.CreateAsync(new IdentityRole<Guid>("Administrator"))).Succeeded.ShouldBeTrue();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
+        var user = new AdminUser { UserName = "owner@viw.test", Email = "owner@viw.test" };
+        var password = Guid.NewGuid() + "!Test9";
+        (await users.CreateAsync(user, password)).Succeeded.ShouldBeTrue();
+        (await users.AddToRoleAsync(user, "Administrator")).Succeeded.ShouldBeTrue();
+        using var portal = factory.CreateClient();
+        var visit = new Viw.Contracts.Admin.PortalVisit(Guid.NewGuid(), "/campeonatos/copa-a", "Celular", "BR");
+        (await portal.PostAsJsonAsync("/internal/visits", visit)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        portal.DefaultRequestHeaders.Add("X-Viw-Visits", key);
+        (await portal.PostAsJsonAsync("/internal/visits", visit with { Path = "/wiki?busca=privada" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        foreach (var path in new[] { visit.Path, visit.Path + "/jogos", "/wiki/jogadores/atleta" })
+            (await portal.PostAsJsonAsync("/internal/visits", visit with { Path = path })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        using var client = factory.CreateClient();
+        var csrf = await client.GetFromJsonAsync<Csrf>("/api/admin/session/csrf");
+        client.DefaultRequestHeaders.Add("X-VIW-CSRF", csrf!.Token);
+        (await client.PostAsJsonAsync("/api/admin/session/login", new { user.Email, Password = "errada" })).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await client.PostAsJsonAsync("/api/admin/session/login", new { user.Email, password })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        client.DefaultRequestHeaders.Remove("X-VIW-CSRF");
+        csrf = await client.GetFromJsonAsync<Csrf>("/api/admin/session/csrf");
+        client.DefaultRequestHeaders.Add("X-VIW-CSRF", csrf!.Token);
+        (await client.PostAsJsonAsync("/api/admin/visits", new { path = "/players" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var report = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/admin/visits");
+        report.GetProperty("active").GetInt32().ShouldBe(2);
+        report.GetProperty("sessions").GetInt32().ShouldBe(2);
+        report.GetProperty("views").GetInt32().ShouldBe(4);
+        report.GetProperty("cups")[0].GetProperty("views").GetInt32().ShouldBe(2);
+        report.GetProperty("players")[0].GetProperty("name").GetString().ShouldBe("Michel");
+        report.GetProperty("failed").GetInt32().ShouldBe(1);
+        report.GetProperty("successful").GetInt32().ShouldBe(1);
+        report.GetProperty("recent")[0].GetProperty("account").GetString().ShouldBe(user.Email);
+        report.GetRawText().ShouldNotContain(password);
+    }
     [Fact]
     public async Task Real_identity_login_cookie_csrf_password_change_and_logout_work_together()
     {
@@ -56,7 +115,16 @@ public sealed class AdminIdentitySqlTests
         // Act
         await identity.Database.MigrateAsync();
         var migrations=await identity.Database.GetAppliedMigrationsAsync();
+        identity.Visits.Add(new Visit { Visitor = Guid.NewGuid(), Event = "Portal", Path = "/campeonatos/copa-a/jogos", Device = "Celular" });
+        identity.Visits.Add(new Visit { Visitor = Guid.NewGuid(), Event = "Portal", Path = "/wiki/jogadores/" + database.Data.Player.Slug, Device = "Celular" });
+        await identity.SaveChangesAsync();
+        var recorder = new VisitRecorder(identity, Microsoft.Extensions.Logging.Abstractions.NullLogger<VisitRecorder>.Instance);
+        var controller = new VisitsController(identity, new ConfigurationBuilder().Build(), recorder);
+        var report = await controller.Report(new AdminService(database.Context));
         // Assert
+        var result = report.ShouldBeOfType<Microsoft.AspNetCore.Mvc.OkObjectResult>();
+        var players = System.Text.Json.JsonSerializer.SerializeToElement(result.Value).GetProperty("players");
+        players[0].GetProperty("Name").GetString().ShouldBe(database.Data.Player.DisplayName);
         migrations.ShouldNotBeEmpty();(await identity.Users.CountAsync()).ShouldBe(0);
         (await database.Context.ChampionshipEditionRecords.CountAsync()).ShouldBe(before);
     }

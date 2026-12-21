@@ -1,6 +1,16 @@
-import { Injectable, inject, signal } from '@angular/core';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { Injectable, InjectionToken, inject, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { finalize, firstValueFrom } from 'rxjs';
+
+export const pendingRequests = new InjectionToken('pendingRequests', { factory: () => signal(0) });
+export const sessionReady = new InjectionToken('sessionReady', { factory: () => inject(Api).restore() });
+
+export const loadingInterceptor: HttpInterceptorFn = (request, next) => {
+  const pending = inject(pendingRequests);
+  pending.update(count => count + 1);
+  return next(request).pipe(finalize(() => pending.update(count => count - 1)));
+};
+
 export interface Page<T> { items: T[]; page: number; totalCount: number; }
 export interface Person { id: string; name: string; slug: string; imageId: string | null; version: string; championships?: string[]; }
 export interface Source { id: string; editionId: string; name: string; playerId: string | null; playerName: string | null; linkId: string | null; position: string | null; version: string; teams?: Choice[]; }
@@ -23,7 +33,13 @@ export class Api {
     catch (error) { if (error instanceof HttpErrorResponse && error.status === 401) { this.session.set(null); this.token = ''; } throw error; }
   }
   async restore() { try { this.session.set(await this.get<Session>('admin/session')); await this.csrf(); } catch { this.session.set(null); } }
-  async login(email: string, password: string) { await this.csrf(); await this.change('POST', 'admin/session/login', { email, password }); this.session.set(await this.get<Session>('admin/session')); await this.csrf(); }
+  async login(email: string, password: string) {
+    await this.csrf();
+    await this.change('POST', 'admin/session/login', { email, password });
+    const session = await this.get<Session>('admin/session');
+    await this.csrf();
+    this.session.set(session);
+  }
   async logout() { await this.change('POST', 'admin/session/logout', {}); this.session.set(null); this.token = ''; }
   async all<T>(path: string): Promise<T[]> {
     const values: T[] = []; for (let page = 1; page <= 1000; page++) { const result = await this.get<Page<T>>(path + (path.includes('?') ? '&' : '?') + 'page=' + page + '&pageSize=100'); values.push(...result.items); if (values.length >= result.totalCount) return values; if (!result.items.length) throw new Error('Consulta incompleta.'); } throw new Error('Consulta muito grande; refine a edição.');

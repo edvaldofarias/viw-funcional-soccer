@@ -15,10 +15,14 @@ Configure `ViwApi__BaseUrl` com a origem da API e barra final. Configure `Site__
 
 Docker: `docker compose up --build webapi mvc`. O portal fica em `http://localhost:5081/`; configure conexão do banco antes. `VIW_PUBLIC_BASE_URL` ajusta a origem dos links no Compose. O ambiente do Compose é Development; configurar Production, HTTPS e indexação explicitamente na hospedagem definitiva.
 
+Para testar em uma rede local confiável, crie `compose.override.yaml` (ignorado pelo Git) e adicione em `services.mvc.ports` a entrada `"<IPv4-do-Wi-Fi>:5081:8080"`. Aplique com `docker compose up -d --no-deps mvc`. O acesso por `localhost` continua disponível. Se o IP mudar, atualize a entrada. Para encerrar o compartilhamento, remova a entrada local e reaplique o comando. Restrinja eventuais permissões do firewall à sub-rede local.
+
 ## Rotas
 
 | Página | Caminho |
 | --- | --- |
+| Home institucional | `/` |
+| Fotos de unidades e professores (JPEG) | `/home/photos/{id}` |
 | Catálogo | `/campeonatos` |
 | Copa | `/campeonatos/{slug}` |
 | Primeira fase | `/campeonatos/{slug}/primeira-fase` |
@@ -48,6 +52,8 @@ O cabeçalho e o rodapé usam a mesma lista de navegação principal definida no
 - Recursos ausentes retornam 404; filtros inválidos, 400; indisponibilidade ou resposta inválida da API, 503 com tentativa posterior. A API continua responsável pela preservação dos dados importados.
 
 ### Estatísticas históricas
+
+**Jogadores → Mais campeões** (`/estatisticas/mais-campeoes`) mostra os pódios das edições encerradas. Ordena por títulos, depois por vices e por terceiros, sempre do maior para o menor. O total é informativo. Empates nos três critérios compartilham a posição (1º, 2º, 2º, 4º). Cada edição conta pela melhor colocação entre as equipes do jogador. Cadastros sem vínculo permanecem separados.
 
 As categorias são separadas em três grupos — Copas, Jogadores e Times — escolhidos por um seletor segmentado acima do menu; cada grupo abre na sua primeira categoria e o menu abaixo lista somente as categorias do grupo ativo. As rotas `/estatisticas/{categoria}` não mudam, e `/estatisticas` continua abrindo as melhores campanhas, no grupo Times. Duplas e trios artilheiros ficam em Jogadores, embora cada linha seja de uma equipe.
 
@@ -155,9 +161,23 @@ Não publica, não aplica migrations e não altera prêmios ou identidades ao ab
 
 ## Home institucional
 
-A rota `/` apresenta a VIW e encaminha para campeonatos, jogadores, Wiki e o perfil oficial `https://www.instagram.com/viwfuncionalsoccer/`. Os botões de aula experimental na abertura e na seção de treinos abrem o WhatsApp da VIW para combinar o horário. É independente da API: uma indisponibilidade do catálogo não derruba a apresentação institucional. O catálogo completo permanece em `/campeonatos`.
+A rota `/` consulta `GET /api/v1/home` pelo `ViwApiClient` a cada acesso. Se `Enabled` for falso, o MVC redireciona para `/campeonatos` sem consultar o Instagram. Somente a API fornece o conteúdo original antes da primeira publicação. Se a configuração não puder ser consultada, o MVC retorna 503 para não reativar seções ou contatos desativados.
 
-A Home usa a logo do perfil oficial da VIW no cabeçalho e na apresentação. A seção do Instagram consulta até dez publicações recentes pela API oficial com Instagram Login, de uma conta profissional `viwfuncionalsoccer`, e armazena o resultado em memória por 15 minutos. É necessário criar um aplicativo Meta, conceder a permissão `instagram_business_basic` e configurar um token de acesso válido da própria conta em `Instagram__AccessToken` (ou `VIW_INSTAGRAM_ACCESS_TOKEN` no Compose). Mantenha o token fora do repositório, renove-o antes do vencimento e recrie o contêiner ao alterá-lo. Sem token ou em caso de falha, a Home mostra uma seleção estática da captura fornecida (`viw-instagram-mosaico.jpg`), com aviso e link para o perfil. As imagens dos posts ao vivo são carregadas do CDN do Instagram e podem depender de disponibilidade e políticas de privacidade do navegador.
+A página exibe apenas seções e cartões habilitados. Os professores ilustrativos aparecem apenas na versão original (`Version == Guid.Empty`) sem professores cadastrados. Após a publicação, uma lista vazia oculta a seção. As fotos são carregadas sob demanda pelo proxy MVC, que consulta `GET /api/v1/home/photos/{id}`. Sem `PhotoId`, a página usa uma ilustração local.
+
+Cada unidade informa sua grade em texto livre, com uma linha por dia, por exemplo `Terça: 19h às 20h, 20h às 21h`. A Home não calcula a duração dos treinos, efetua reservas ou controla presenças.
+
+O portal usa cópias locais otimizadas das marcas da VIW: `viw-circular.png` no cabeçalho e rodapé de todas as páginas (`_Brand.cshtml`) e no perfil do Instagram, `viw-ciano.png` no campo e `viw-icon.png` na aba do navegador. Os originais ficam no R2 em `media/viw-{circular,ciano,preto}-<sha256>.png`. A exibição não depende de acesso público ao bucket.
+
+Com `VIW_VISITS_KEY` configurada, o MVC envia visualizações de páginas GET renderizadas com sucesso após concluir a resposta. Arquivos, redirecionamentos, erros e parâmetros de busca ficam de fora. Veja [Visitas no Admin](admin.md).
+
+A abertura usa um campo SVG original (`_TrainingField.cshtml`). A rolagem nativa controla o circuito físico, as trocas de passe no jogo reduzido e a taça do campeonato interno. O `training-story.js` sincroniza cada cena com a posição do texto. Sem JavaScript, com movimento reduzido ou em telas com menos de 500 px de altura, a apresentação mantém o campo estático e todos os textos e links disponíveis.
+
+Os botões de aula experimental na abertura e na seção de treinos usam o telefone e a mensagem publicados. Sem telefone, usam o link original `https://wa.me/message/VEKIJIMYIVQEA1`. Desabilitar `whatsapp` oculta os dois botões.
+
+Com `gallery` habilitada, o carrossel consulta até dez publicações recentes pela API oficial com Instagram Login. Valida a conta profissional contra o perfil publicado, sem `@` (padrão: `viwfuncionalsoccer`), e mantém o resultado em memória por perfil por 15 minutos. É necessário criar um aplicativo Meta, conceder a permissão `instagram_business_basic` e configurar um token de acesso válido da própria conta em `Instagram__AccessToken` (ou `VIW_INSTAGRAM_ACCESS_TOKEN` no Compose). Mantenha o token fora do repositório, renove-o antes do vencimento e recrie o contêiner ao alterá-lo. Sem token, sem posts ou em caso de falha, o carrossel mantém o link do perfil e exibe cartões ilustrativos apenas na versão original. As imagens dos posts usam carregamento sob demanda do CDN do Instagram.
+
+O `home.js` revela as seções por proximidade com a tela e sincroniza a rota com a rolagem quando há duas ou mais unidades. O desenho é esquemático e segue a ordem publicada. Cada link “Como chegar” abre o Google Maps com o endereço completo da unidade. Sem JavaScript ou com movimento reduzido, a rota completa e os perfis permanecem legíveis.
 
 ## Visão do campeonato
 
@@ -180,6 +200,8 @@ Melhores ataques, piores defesas, melhores defesas e mais vitórias mostram as t
 O Angular Admin usa o mesmo Bootstrap e é servido pela Web API em `http://localhost:5080/admin/`, sem contêiner Angular separado. Após atualizar o código, reconstrua os serviços de aplicação pelo Compose mantendo as variáveis de conexão e os volumes existentes.
 
 ## Wiki do jogador
+
+O destaque de pódio usa a primeira edição encerrada do catálogo (ano e semestre decrescentes), não a última participação do jogador. Vale a melhor colocação final entre suas equipes nessa edição. Os três primeiros recebem medalha, equipe e campeonato no cabeçalho. Somente esses perfis carregam a celebração de cinco segundos com confetes e fogos de artifício. Clique na faixa ou use Enter ou Espaço no botão de repetição para reiniciar a festa. O nome da equipe continua sendo um link. Com movimento reduzido, não há animação nem botão de repetição.
 
 O perfil canônico tem carreira por equipe e edição, tabela de estatísticas individuais e resultados nos jogos com presença conhecida, totais, disciplina, marcas e galeria com fotos originais de cada campeonato. As imagens e nomes históricos são preservados. Pontos 3/1/0 são uma métrica comparativa explicitada na página; não alteram a classificação oficial. A reatribuição no Admin reorganiza a Wiki sem mover fatos entre campeonatos.
 

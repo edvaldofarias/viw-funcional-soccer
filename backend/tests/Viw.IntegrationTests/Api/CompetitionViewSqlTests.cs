@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Viw.Application.Imports;
+using Viw.Contracts.Catalog;
 using Viw.Domain.Competition;
 using Viw.Domain.Competition.Enum;
 using Viw.Infrastructure.Imports;
@@ -11,6 +12,43 @@ namespace Viw.IntegrationTests.Api;
 
 public sealed class CompetitionViewSqlTests
 {
+    [SqlServerFact]
+    public async Task Podium_counts_best_official_place_once_and_keeps_unlinked_players_separate()
+    {
+        await using var database = await SqlServerTestDatabase.CreateAsync();
+        var db = database.Context;
+        var d = database.Data;
+        var edition = await db.ChampionshipEditionRecords.SingleAsync(x => x.Id == d.Edition.Id);
+        edition.Status = EditionStatus.Active;
+        var home = await db.TeamEntryRecords.SingleAsync(x => x.Id == d.Home.Id);
+        var away = await db.TeamEntryRecords.SingleAsync(x => x.Id == d.Away.Id);
+        home.UpdateFromSource(home.Name, null, null, 3);
+        away.UpdateFromSource(away.Name, null, null, 0);
+        var final = new CompetitionPhase { EditionId = edition.Id, ExternalId = "final", Name = "Final", SortOrder = 1 };
+        var match = d.CreateMatch();
+        match.PhaseId = final.Id;
+        match.Status = MatchStatus.Finished;
+        match.HomeScore = match.AwayScore = 2;
+        var other = new SourcePlayer { EditionId = edition.Id, Provider = "fixture", ExternalId = "other", OriginalName = d.Player.DisplayName };
+        PlayerRegistration Registration(Guid source, Guid team) => new() {
+            EditionId = edition.Id, SourcePlayerId = source, TeamEntryId = team, ValidFrom = DateTimeOffset.UtcNow };
+        db.AddRange(final, match, other, d.CreateIdentityLink(),
+            Registration(d.SourcePlayer.Id, home.Id), Registration(d.SourcePlayer.Id, away.Id), Registration(other.Id, home.Id));
+        await db.SaveChangesAsync();
+        var queries = new ViwQueries(db);
+        (await queries.PlayerPodiumsAsync(new(), default)).TotalCount.ShouldBe(0);
+        edition.Status = EditionStatus.Archived;
+        await db.SaveChangesAsync();
+        var page = await queries.PlayerPodiumsAsync(new() { PageSize = 1 }, default);
+        page.TotalCount.ShouldBe(2);
+        page.Items.Single().Player.Id.ShouldBe(d.Player.Id);
+        page.Items.Single().Podium.ShouldBe(new PlayerPodiumResponse(1, 0, 0));
+        var second = await queries.PlayerPodiumsAsync(new() { PageSize = 1, Page = 2 }, default);
+        second.Items.Single().Player.Slug.ShouldBe("");
+        second.Items.Single().Podium.ShouldBe(new PlayerPodiumResponse(0, 1, 0));
+        (await queries.PlayerPodiumsAsync(new() { EditionId = d.OtherEdition.Id }, default)).TotalCount.ShouldBe(0);
+    }
+
     [SqlServerFact]
     public async Task Overview_uses_official_phase_rank_and_does_not_invent_penalty_winner()
     {

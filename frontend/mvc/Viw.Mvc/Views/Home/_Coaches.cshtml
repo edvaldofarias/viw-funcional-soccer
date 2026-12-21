@@ -1,0 +1,41 @@
+@model HomePage
+@{
+    var coaches = Model["coaches"];
+    var teachers = Model.Content.Teachers;
+    var preview = Model.Content.Version == Guid.Empty && teachers.Length == 0;
+    if (preview) {
+        teachers = new[] {
+                ("Guto", "Professor", "Mostra como usar os dois pés para dominar a bola e encontrar o próximo passe."),
+                ("Ênio", "Professor", "Alterna circuitos e jogos com bola para a turma ganhar ritmo e resistência."),
+                ("João", "Professor", "Usa jogos reduzidos para ensinar a ocupar espaços e apoiar os colegas."),
+                ("Renan", "Professor", "Combina arrancadas curtas e mudanças de direção com exercícios em dupla."),
+                ("André", "Professor", "Cria situações de jogo para a turma decidir quando passar ou finalizar."),
+                ("Lívia", "Professora", "Transforma os primeiros passes em desafios que envolvem a turma toda."),
+                ("Rafael", "Professor", "Orienta a turma a se movimentar sem a bola e criar opções de passe."),
+                ("Camila", "Professora", "Ensina o time a recuperar a bola e sair rápido para o ataque.")
+        }.Select(t => new HomeTeacher(Guid.Empty, t.Item1, $"{t.Item2} da VIW", t.Item3)).ToArray();
+    }
+}
+<section class="coaches" aria-labelledby="professores-titulo">
+    <div class="shell section">
+        <p class="eyebrow">@coaches.Label</p>
+        <h2 id="professores-titulo">@coaches.Title</h2>
+        @if (preview) {
+            <p>Retratos e descrições ilustrativos.</p>
+        }
+        <div class="coach-grid">
+            @foreach (var teacher in teachers) {
+                <article>
+                    @if (teacher.PhotoId is Guid id) {
+                        <img class="coach-photo" src="@Url.Action("Photo", "Home", new { id })" alt="" width="160" height="160" loading="lazy" />
+                    } else {
+                        <img class="coach-photo" src="~/images/professor.svg" asp-append-version="true" alt="" width="160" height="160" loading="lazy" />
+                    }
+                    <p class="eyebrow">@teacher.Role</p>
+                    <h3>@teacher.Name</h3>
+                    <p>@teacher.Bio</p>
+                </article>
+            }
+        </div>
+    </div>
+</section>

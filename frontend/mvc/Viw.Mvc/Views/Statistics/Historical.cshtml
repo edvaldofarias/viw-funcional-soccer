@@ -7,6 +7,7 @@
         ("invencibilidade", "Invencibilidade"), ("sem-vitoria", "Maior sequência sem vitória"),
         ("cartoes-equipes", "Cartões por equipe"),
         ("cartoes-jogadores", "Cartões por jogador"), ("artilheiros", "Artilheiros por copa"),
+        ("mais-campeoes", "Mais campeões"),
         ("gols", "Mais gols"), ("gols-por-jogo", "Mais gols em um jogo"), ("hat-tricks", "Mais hat-tricks"),
         ("goleiros-menos-vazados", "Goleiros menos vazados"), ("goleiros-artilheiros", "Goleiros artilheiros"),
         ("vitorias", "Mais vitórias"), ("derrotas", "Mais derrotas"), ("aproveitamento", "Melhor aproveitamento"),
@@ -43,6 +44,7 @@
     <div class="section-heading"><div><p class="eyebrow">ARQUIVO VIW</p><h2>@title</h2></div></div>
     <aside class="notice"><span class="notice-icon" aria-hidden="true">i</span><p>
         @switch (Model.Category) {
+            case "mais-campeoes": <text>Mais títulos primeiro. Em caso de empate, contam os vice-campeonatos e depois os terceiros lugares. Vale a melhor colocação de cada jogador por edição encerrada. Cadastros ainda não vinculados à Wiki aparecem separados.</text> break;
             case "campanhas": <text>Uma linha por equipe em cada edição. Três pontos por vitória e um por empate, sem desempates por pênaltis. Ordenação: pontos, gols pró e saldo, nessa ordem.</text> break;
             case "duplas": case "trios": <text>Maiores artilheiros de cada equipe na mesma edição, com gols registrados em partidas encerradas. Empates são ordenados por nome.</text> break;
             case "ataques": <text>Ordenados pela média de gols marcados por partida encerrada com placar conhecido.</text> break;
@@ -70,8 +72,41 @@
         <div class="empty-state"><h3>Nenhum registro encontrado.</h3><p>Tente outros filtros ou volte quando houver dados disponíveis.</p></div>
     } else {
         <p class="result-count">@Model.Rows.Count registros encontrados</p>
-        <p class="result-count">Posições correspondem à ordem inicial com os filtros selecionados. Em estatísticas de equipes, empates usam pontos, gols pró e saldo.</p>
-        @if (matchRanking) {
+        @if (Model.Category != "mais-campeoes") {
+            <p class="result-count">Posições correspondem à ordem inicial com os filtros selecionados. Em estatísticas de equipes, empates usam pontos, gols pró e saldo.</p>
+        }
+        @if (Model.Category == "mais-campeoes") {
+        var position = 0;
+        <div class="table-wrap"><table>
+            <caption class="sr-only">@title</caption>
+            <thead><tr><th>Posição</th><th>Jogador</th>
+                <th class="numeric" data-card-label="Campeão"><span aria-hidden="true">🥇</span> Campeão</th>
+                <th class="numeric" data-card-label="Vice"><span aria-hidden="true">🥈</span> Vice</th>
+                <th class="numeric" data-card-label="Terceiro"><span aria-hidden="true">🥉</span> Terceiro</th>
+                <th class="numeric">Total de pódios</th>
+            </tr></thead>
+            <tbody>@for (var i = 0; i < Model.Rows.Count; i++) {
+                var row = Model.Rows[i];
+                var medals = row.Podium!;
+                if (i == 0 || medals != Model.Rows[i - 1].Podium) { position = i + 1; }
+                <tr>
+                    <td data-order="@position">@(position)º</td>
+                    <td data-search="@row.Name @row.Details">
+                        @if (row.Url != null) {
+                            <a class="person-link" href="@row.Url"><viw-avatar kind="players" entity-id="@row.AvatarId" name="@row.Name" class="avatar small"></viw-avatar>@row.Name</a>
+                        } else {
+                            <span class="person-link unlinked"><viw-avatar kind="sourceplayers" entity-id="@row.AvatarId" edition-id="@row.EditionId" name="@row.Name" class="avatar small"></viw-avatar>@row.Name</span>
+                            <span class="cell-note">@row.Edition</span>
+                        }
+                    </td>
+                    <td class="numeric strong">@medals.Titles</td>
+                    <td class="numeric">@medals.RunnersUp</td>
+                    <td class="numeric">@medals.ThirdPlaces</td>
+                    <td class="numeric strong">@(medals.Titles + medals.RunnersUp + medals.ThirdPlaces)</td>
+                </tr>
+            }</tbody>
+        </table></div>
+        } else if (matchRanking) {
         <div class="table-wrap"><table>
             <caption class="sr-only">@title</caption>
             <thead><tr><th>Posição</th><th>Jogo</th><th>Campeonato</th><th>Fase</th><th class="numeric">Diferença</th></tr></thead>

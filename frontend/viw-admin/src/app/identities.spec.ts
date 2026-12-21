@@ -18,8 +18,20 @@ describe('Identidades e posições por copa', () => {
         expect(api.change).toHaveBeenCalledWith('POST', 'admin/identities', { name: 'Nome final', sourceIds: ['um'], version: null });
     });
     it('filtra cadastros sem Player por equipe e copa mesmo sem nome', async () => {
-        const { wizard, api } = setup(); wizard.cup = 'copa'; wizard.team = 'equipe'; wizard.unlinkedOnly = true; await wizard.load();
+        const { wizard, api } = setup(); wizard.cup = 'copa'; wizard.team = 'equipe'; await wizard.load();
         expect(api.all).toHaveBeenCalledWith('admin/sources?search=&editionId=copa&teamId=equipe&unlinkedOnly=true');
+    });
+    it('abre somente com cadastros sem Player e inclui os vinculados ao desligar o filtro', async () => {
+        const { api } = setup();
+        const fixture = TestBed.createComponent(Identities);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const toggle = fixture.nativeElement.querySelector('input[role="switch"]') as HTMLInputElement;
+        expect(toggle.checked).toBe(true);
+        expect(api.all).toHaveBeenLastCalledWith('admin/sources?search=&unlinkedOnly=true');
+        fixture.componentInstance.search = 'Ana';
+        toggle.click();
+        expect(api.all).toHaveBeenLastCalledWith('admin/sources?search=Ana&unlinkedOnly=false');
     });
     it('filtra candidatos pelo time e limpa o time ao mudar de copa', async () => {
         const { wizard, api } = setup(); wizard.steps = [{ id: 'a' }, { id: 'b' }] as Edition[]; wizard.candidateTeam = 'equipe'; await wizard.candidates();

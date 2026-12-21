@@ -110,6 +110,10 @@ public sealed record PlayerDetailResponse(PlayerResponse Player, PlayerTotalsRes
 /// <summary>Conquistas finais da carreira; cada edição encerrada conta pela melhor colocação entre as equipes vinculadas.</summary>
 public sealed record PlayerPodiumResponse(int Titles, int RunnersUp, int ThirdPlaces);
 
+/// <summary>Jogador, quadro de medalhas e edições encerradas em que alcançou o pódio.</summary>
+public sealed record PlayerPodiumRankingResponse(PlayerResponse Player, PlayerPodiumResponse Podium,
+    IReadOnlyList<EditionResponse> Editions);
+
 /// <summary>Jogos confirmados e resultados da carreira, sem duplicar partidas entre cadastros vinculados.</summary>
 /// <param name="Played">Jogos encerrados com participação confirmada, mesmo quando o placar é desconhecido.</param>
 /// <param name="Wins">Vitórias nos jogos com placar conhecido, sem pênaltis de desempate.</param>

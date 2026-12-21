@@ -1,36 +1,64 @@
-@model InstagramFeed
+@model HomePage
+@{
+    var hero = Model["hero"];
+    var steps = new[] { Model["fitness"], Model["technique"], Model["cup"] }.Where(s => s.Enabled).ToArray();
+    var gallery = Model["gallery"];
+    var about = Model["about"];
+    var training = Model["training"];
+    var explore = Model["explore"];
+    var social = Model["social"];
+}
+<div class="home-progress" aria-hidden="true"></div>
+@if (hero.Enabled || steps.Length > 0) {
 <section class="home-hero institution-hero">
-    <div class="shell hero-grid">
+    <div class="shell training-story">
+        <partial name="_TrainingField" />
+        <div class="training-steps">
+        @if (hero.Enabled) {
         <div class="hero-copy">
-            <p class="eyebrow"><span class="tiny-dot"></span> VIW FUNCIONAL SOCCER</p>
-            <h1>Sai do sofá.<br /><em>Vem pra VIW.</em></h1>
-            <p class="hero-description">Treine fundamentos, desenvolva seu jogo e viva o futebol com a nossa turma. Na VIW, treino, evolução e resenha fazem parte da mesma história.</p>
+            <p class="eyebrow"><span class="tiny-dot"></span> @hero.Label</p>
+            <h1>@hero.Title<br /><em>@hero.Highlight</em></h1>
+            <p class="hero-description">@hero.Description</p>
             <div class="button-row">
                 <partial name="_TrialContact" />
-                <a class="hero-secondary" href="#conheca">Conheça nossos treinos <span aria-hidden="true">↓</span></a>
-                <a class="hero-secondary" href="https://www.instagram.com/viwfuncionalsoccer/" target="_blank" rel="noopener noreferrer">VIW no Instagram <span aria-hidden="true">↗</span></a>
+                @if (steps.Length > 0 || training.Enabled) {
+                    <a class="hero-secondary" href="@(steps.Length > 0 ? "#conheca" : "#treinos-titulo")">@hero.Action <span aria-hidden="true">↓</span></a>
+                }
+                <a class="hero-secondary" href="@Model.Profile" target="_blank" rel="noopener noreferrer">VIW no Instagram <span aria-hidden="true">↗</span></a>
             </div>
-            <div class="institution-signature"><span>TREINO.</span><span>EVOLUÇÃO.</span><span>RESENHA.</span></div>
+            <div class="institution-signature">
+                @foreach (var card in hero.Cards.Where(c => c.Enabled)) {
+                    <span>@card.Title</span>
+                }
+            </div>
         </div>
-        <div class="institution-poster" aria-label="VIW Funcional Soccer">
-            <div class="poster-top"><span>O NOSSO FUTEBOL</span><span>↗</span></div>
-            <div class="poster-field"><div aria-hidden="true"></div><img src="~/images/viw-instagram-profile.jpg" alt="Logo da VIW Funcional Soccer" width="150" height="150" /></div>
-            <p>Funcional Soccer.<br /><strong>O seu jogo em movimento.</strong></p>
-            <span class="poster-handle">@@viwfuncionalsoccer</span>
+        }
+        @foreach (var step in steps) {
+        <section id="@(step == steps[0] ? "conheca" : null)">
+            <p class="eyebrow">@step.Label</p>
+            <h2>@step.Title<br /><em>@step.Highlight</em></h2>
+            <p>@step.Description</p>
+            @if (step.Key == "cup") {
+                <a class="button button-lime" href="/campeonatos">@step.Action <span aria-hidden="true">→</span></a>
+            }
+        </section>
+        }
         </div>
     </div>
 </section>
-<section class="shell section instagram-feed" aria-labelledby="instagram-titulo">
+}
+@if (gallery.Enabled) {
+<section class="shell section instagram-feed" aria-labelledby="instagram-titulo" aria-roledescription="carrossel">
     <div class="section-heading instagram-heading">
-        <div><p class="eyebrow">DENTRO E FORA DE CAMPO</p><h2 id="instagram-titulo">A VIW no Instagram.</h2><p>Treinos, copas e os momentos da nossa comunidade.</p></div>
-        <a class="instagram-profile" href="https://www.instagram.com/viwfuncionalsoccer/" target="_blank" rel="noopener noreferrer">
-            <img src="~/images/viw-instagram-profile.jpg" alt="" width="50" height="50" />
-            <span><strong>@@viwfuncionalsoccer</strong><small>Ver perfil no Instagram ↗</small></span>
+        <div><p class="eyebrow">@gallery.Label</p><h2 id="instagram-titulo">@gallery.Title</h2></div>
+        <a class="instagram-profile" href="@Model.Profile" target="_blank" rel="noopener noreferrer">
+            <img src="~/images/viw-circular.png" asp-append-version="true" alt="" width="50" height="50" loading="lazy" />
+            <span><strong>@@@Model.Content.Instagram</strong><small>@gallery.Action ↗</small></span>
         </a>
     </div>
-    @if (Model.Status == InstagramFeedStatus.Available && Model.Posts.Count > 0) {
-        <div class="instagram-grid">
-            @foreach (var post in Model.Posts) {
+    <div class="instagram-grid" id="fotos-viw" tabindex="0" aria-label="Fotos da VIW">
+        @if (Model.Feed.Status == InstagramFeedStatus.Available && Model.Feed.Posts.Count > 0) {
+            @foreach (var post in Model.Feed.Posts) {
                 <a class="instagram-post" href="@post.Permalink" target="_blank" rel="noopener noreferrer">
                     @if (post.ImageUrl is not null) {
                         <img src="@post.ImageUrl" alt="" loading="lazy" referrerpolicy="no-referrer" />
@@ -41,49 +69,84 @@
                     <span class="sr-only">Abrir publicação no Instagram</span>
                 </a>
             }
-        </div>
-    } else if (Model.Status == InstagramFeedStatus.Available) {
-        <p class="instagram-feed-notice">Ainda não há publicações disponíveis no perfil.</p>
-    } else {
-        <div class="instagram-highlights">
-            <a href="https://www.instagram.com/viwfuncionalsoccer/" target="_blank" rel="noopener noreferrer">
-                <img src="~/images/viw-instagram-mosaico.jpg" width="405" height="269" loading="lazy" alt="Ver no Instagram da VIW: treinos em grupo, jogos e comemorações das equipes" />
-            </a>
-            <div>
-                <p class="eyebrow">SELEÇÃO DO PERFIL</p>
-                <h3>Do treino à grande final</h3>
-                <p>Nos treinos, a turma pratica passe, condução e finalização. Nos coletivos e nas copas, é hora de colocar tudo em jogo.</p>
-                <p>Conheça o VIW Kids, veja como foi o 1º Festival VIW e acompanhe as visitas da equipe aos parceiros no VIWvisita.</p>
-                <a class="text-link" href="https://www.instagram.com/viwfuncionalsoccer/" target="_blank" rel="noopener noreferrer">Ver publicações no Instagram ↗</a>
-                <small class="d-block mt-3 muted">As atualizações automáticas @(Model.Status == InstagramFeedStatus.NotConfigured ? "ainda não estão conectadas" : "estão temporariamente indisponíveis").</small>
-            </div>
-        </div>
+        } else if (Model.Content.Version == Guid.Empty) {
+            @foreach (var caption in new[] { "Aquecimento", "Circuito físico", "Bola no pé", "Jogo reduzido", "VIW Kids", "Dia de copa", "A grande final", "Resenha" }) {
+                <div class="instagram-preview">
+                    <svg viewBox="0 0 64 64" width="52" height="52" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+                        <rect x="6" y="6" width="52" height="52" rx="14" /><circle cx="32" cy="32" r="13" /><circle cx="47" cy="17" r="2" />
+                    </svg>
+                    <strong>@caption</strong>
+                </div>
+            }
+        }
+    </div>
+    <div class="photo-controls" hidden>
+        <button type="button" aria-controls="fotos-viw" aria-label="Foto anterior">←</button>
+        <span aria-live="polite"></span>
+        <button type="button" aria-controls="fotos-viw" aria-label="Próxima foto">→</button>
+    </div>
+    @if (Model.Content.Version != Guid.Empty && Model.Feed.Posts.Count == 0) {
+        <small class="muted">Publicações indisponíveis no momento. Acesse o perfil no Instagram.</small>
+    } else if (Model.Feed.Status != InstagramFeedStatus.Available) {
+        <small class="muted">Prévia ilustrativa. As atualizações automáticas @(Model.Feed.Status == InstagramFeedStatus.NotConfigured ? "ainda não estão conectadas" : "estão temporariamente indisponíveis").</small>
+    } else if (Model.Feed.Posts.Count == 0) {
+        <small class="muted">Prévia ilustrativa. Ainda não há publicações disponíveis no perfil.</small>
     }
 </section>
-<section class="shell section institution-about" id="conheca">
-    <div><p class="eyebrow">PRAZER, SOMOS A VIW</p><h2>Treino de verdade.<br />Futebol de perto.</h2></div>
-    <div><p class="institution-lead">Fundamentos, preparo e bola no pé.</p><p>Passe, condução, finalização, agilidade e coordenação: o futebol começa no treino. Entre circuitos, coletivos e copas, a VIW reúne aprendizado, convivência e vontade de jogar.</p><a class="text-link" href="https://www.instagram.com/viwfuncionalsoccer/" target="_blank" rel="noopener noreferrer">Conheça nosso dia a dia no Instagram ↗</a></div>
+}
+@if (Model["locations"].Enabled && Model.Content.Units.Length > 0) {
+    <partial name="_TrainingLocations" />
+}
+@if (about.Enabled) {
+<section class="shell section institution-about">
+    <div><p class="eyebrow">@about.Label</p><h2>@about.Title<br />@about.Highlight</h2></div>
+    <div>
+        @foreach (var card in about.Cards.Where(c => c.Enabled)) {
+            <p class="institution-lead">@card.Title</p>
+        }
+        <p>@about.Description</p>
+        <a class="text-link" href="@Model.Profile" target="_blank" rel="noopener noreferrer">@about.Action ↗</a>
+    </div>
 </section>
+}
+@if (training.Enabled) {
 <section class="shell institution-training" aria-labelledby="treinos-titulo">
-    <div class="section-heading"><div><p class="eyebrow">DO TREINO PARA O JOGO</p><h2 id="treinos-titulo">Encontre seu lugar em campo.</h2></div></div>
+    <div class="section-heading"><div><p class="eyebrow">@training.Label</p><h2 id="treinos-titulo">@training.Title</h2></div></div>
     <div class="institution-cards">
-        <article class="institution-card"><span class="eyebrow">01 / FUNDAMENTOS</span><h3>Mais bola<br />no pé.</h3><p>Trabalhos de passe, condução e finalização, com exercícios individuais e em parceria.</p></article>
-        <article class="institution-card"><span class="eyebrow">02 / MOVIMENTO</span><h3>Evolução<br />no treino.</h3><p>Circuitos, coordenação e agilidade para trabalhar o movimento que faz parte do futebol.</p></article>
-        <article class="institution-card"><span class="eyebrow">03 / TURMAS E KIDS</span><h3>Futebol para<br />compartilhar.</h3><p>Treinos em turma, coletivos e atividades para a garotada. Consulte as opções e os horários com a equipe.</p></article>
+        @foreach (var card in training.Cards.Where(c => c.Enabled)) {
+            <article class="institution-card"><partial name="_HomeCard" model="card" /></article>
+        }
     </div>
     <partial name="_TrialContact" />
 </section>
+}
+@if (explore.Enabled) {
 <section class="institution-explore"><div class="shell section">
-    <div class="section-heading"><div><p class="eyebrow">ENTRE NO NOSSO JOGO</p><h2>A VIW, em cada capítulo.</h2></div></div>
+    <div class="section-heading"><div><p class="eyebrow">@explore.Label</p><h2>@explore.Title</h2></div></div>
     <div class="institution-cards">
-        <a href="/campeonatos" class="institution-card"><span class="eyebrow">01 / AS COPAS</span><h3>A disputa<br />tem história.</h3><p>Encontre as edições, conheça as equipes e acompanhe jogos, estatísticas e premiações.</p><span class="text-link">Explorar campeonatos ↗</span></a>
-        <a href="/wiki/jogadores" class="institution-card"><span class="eyebrow">02 / OS PROTAGONISTAS</span><h3>Quem entra<br />em campo.</h3><p>Conheça os jogadores e acompanhe suas trajetórias de uma copa à outra.</p><span class="text-link">Conhecer os jogadores ↗</span></a>
-        <a href="/wiki" class="institution-card"><span class="eyebrow">03 / A NOSSA MEMÓRIA</span><h3>O jogo passa.<br />A história fica.</h3><p>Revisite as copas e os registros que fazem parte da memória da VIW.</p><span class="text-link">Visitar a Wiki VIW ↗</span></a>
+        @foreach (var card in explore.Cards.Where(c => c.Enabled)) {
+            if (Url.IsLocalUrl(card.Url) || (Uri.TryCreate(card.Url, UriKind.Absolute, out var link) && link.Scheme == Uri.UriSchemeHttps)) {
+                <a href="@card.Url" class="institution-card">
+                    <partial name="_HomeCard" model="card" />
+                    <span class="text-link">@card.Action ↗</span>
+                </a>
+            }
+        }
     </div>
 </div></section>
+}
+@if (Model["coaches"].Enabled && (Model.Content.Version == Guid.Empty || Model.Content.Teachers.Length > 0)) {
+    <partial name="_Coaches" />
+}
+@if (social.Enabled) {
 <section class="shell institution-instagram">
-    <p class="eyebrow">O JOGO CONTINUA POR LÁ</p>
-    <h2>Acompanhe a VIW.<br /><em>Faça parte dessa história.</em></h2>
-    <p>Conheça as turmas e fale com a VIW pelo Instagram para saber como participar.</p>
-    <a class="button button-lime" href="https://www.instagram.com/viwfuncionalsoccer/" target="_blank" rel="noopener noreferrer">@@viwfuncionalsoccer <span aria-hidden="true">↗</span></a>
+    <p class="eyebrow">@social.Label</p>
+    <h2>@social.Title<br /><em>@social.Highlight</em></h2>
+    <p>@social.Description</p>
+    <a class="button button-lime" href="@Model.Profile" target="_blank" rel="noopener noreferrer">@@@Model.Content.Instagram <span aria-hidden="true">↗</span></a>
 </section>
+}
+@section Scripts {
+    <script src="~/js/training-story.js" asp-append-version="true" defer></script>
+    <script src="~/js/home.js" asp-append-version="true" defer></script>
+}

@@ -1,0 +1,105 @@
+<header class="app-header navbar topbar">
+  @if (api.session()) {
+    <button class="icon" aria-label="Menu de navegação" aria-controls="navigation" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())">
+      <ng-icon [svg]="icons.bootstrapList" size="24" />
+    </button>
+    <a class="wordmark" routerLink="/players" (click)="closeMobileMenu()">
+      <img class="rounded-circle" src="images/viw-circular.png" alt="VIW" width="48" height="48"><span>ADMIN</span>
+    </a>
+  } @else {
+    <a class="wordmark" href="/">
+      <img class="rounded-circle" src="images/viw-circular.png" alt="VIW" width="48" height="48"><span>ADMIN</span>
+    </a>
+  }
+  <button class="icon theme" [attr.aria-label]="theme()==='dark'?'Ativar tema claro':'Ativar tema escuro'"
+          (click)="customize(theme()==='dark'?'light':'dark',accent(),rounded())">
+    <ng-icon [svg]="theme()==='dark' ? icons.bootstrapSun : icons.bootstrapMoonStars" size="19"/>
+  </button>
+  <button class="icon" aria-label="Personalizar aparência" (click)="settings.showModal()">
+    <ng-icon [svg]="icons.bootstrapSliders" size="18"/>
+    <span>Aparência</span>
+  </button>
+</header>
+<dialog #settings aria-labelledby="appearance" (keydown.escape)="settings.close()">
+  <h2 id="appearance">Aparência</h2>
+  <p>Preferências deste navegador</p>
+  <fieldset><legend>Tema</legend>
+    <button [attr.aria-pressed]="theme()==='light'" (click)="customize('light',accent(),rounded())">Claro</button>
+    <button [attr.aria-pressed]="theme()==='dark'" (click)="customize('dark',accent(),rounded())">Escuro</button>
+  </fieldset>
+  <fieldset><legend>Cor de destaque</legend>
+    @for(color of colors; track color) {
+      <button [attr.aria-pressed]="accent()===color" (click)="customize(theme(),color,rounded())"><i [attr.data-accent]="color"></i>{{color}}</button>
+    }
+  </fieldset>
+  <fieldset><legend>Formato dos botões</legend>
+    <button [attr.aria-pressed]="!rounded()" (click)="customize(theme(),accent(),false)">Padrão</button>
+    <button class="pill" [attr.aria-pressed]="rounded()" (click)="customize(theme(),accent(),true)">Pílula</button>
+  </fieldset>
+  <p class="error" role="alert">{{storageWarning()}}</p>
+  <button class="btn btn-primary" (click)="settings.close()">Concluir</button>
+</dialog>
+@if(storageWarning() && !settings.open){<p class="error position-fixed bottom-0 start-0 z-3" role="alert">{{storageWarning()}}</p>}
+@if(loading() || pending() || navigating()){
+  <dialog viwModal class="loading" aria-labelledby="loading-status" (cancel)="$event.preventDefault()">
+    <div class="loading-logo" aria-hidden="true">
+      <span class="spinner-border"></span>
+      <img class="rounded-circle" src="images/viw-circular.png" alt="" width="76" height="76">
+    </div>
+    <span id="loading-status" role="status">{{loading() ? 'Abrindo o Admin VIW…' : 'Carregando…'}}</span>
+  </dialog>
+}
+@if(loading()){<main aria-busy="true"></main>}
+@else if(api.session(); as session){
+    <aside id="navigation" class="app-sidebar sidebar" [hidden]="!menuOpen()">
+      <nav class="sidebar-wrapper" aria-label="Administração">
+        <ul class="nav sidebar-menu flex-column">
+        @for(link of links; track link.path) {
+          @if(!link.admin || session.roles.includes('Administrator')){
+            @if(link.group){<li class="nav-header eyebrow">{{link.group}}</li>}
+            <li class="nav-item">
+              <a class="nav-link" [routerLink]="'/'+link.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="closeMobileMenu()">
+                <ng-icon class="nav-icon" [svg]="link.icon" size="18"/><p>{{link.label}}</p>
+              </a>
+            </li>
+          }
+        }
+        </ul>
+      </nav>
+      <div class="sidebar-bottom"><strong>{{session.email}}</strong>
+        <button class="quiet" (click)="logout()" [disabled]="busy()">Sair</button>
+      </div>
+    </aside>
+    <main class="app-main workspace">
+      <p class="error" role="alert">{{error()}}</p>
+      <router-outlet #outlet="outlet" (activate)="record(outlet)" />
+    </main>
+}@else{
+  <main class="login">
+    <section>
+      <p class="eyebrow">Área restrita</p>
+      <h1>Cuide da nossa história.</h1>
+      <p>Entre com sua conta administrativa.</p>
+      <form (ngSubmit)="login()" #form="ngForm">
+        <label>E-mail<input class="form-control" type="email" name="email" [(ngModel)]="email" required autocomplete="username" maxlength="256"></label>
+        <label>Senha<input class="form-control" type="password" name="password" [(ngModel)]="password" required autocomplete="current-password" maxlength="512"></label>
+        <p role="alert" class="error">{{error()}}</p>
+        <button class="btn btn-primary" [disabled]="busy()||form.invalid">{{busy()?'Entrando…':'Entrar no Admin →'}}</button>
+      </form>
+      <small>Contas são criadas por um administrador. Não há cadastro público.</small>
+    </section>
+    <aside>
+      <svg viewBox="0 0 540 500" aria-hidden="true">
+        <g fill="none" stroke="currentColor" stroke-width="2" opacity=".38">
+          <rect x="20" y="20" width="500" height="700" rx="4"/>
+          <path d="M120 20v130h300V20 M200 20v50h140V20 M20 370h500 M215 150Q270 211 325 150"/>
+          <circle cx="270" cy="370" r="74"/>
+        </g>
+        <path d="M90 400Q45 190 195 235T390 205L276 95" stroke-dasharray="7 9" fill="none" stroke="white" stroke-width="3"/>
+        <path d="M278 121l-5-29 30 4M305 256l22 22m0-22-22 22M121 156l22 22m0-22-22 22" fill="none" stroke="white" stroke-width="5"/>
+        <g fill="currentColor" stroke="#052b3c" stroke-width="5"><circle cx="90" cy="400" r="15"/><circle cx="195" cy="235" r="15"/><circle cx="390" cy="205" r="15"/></g>
+      </svg>
+      <h2>O jogo passa.<br><span>A história fica.</span></h2>
+    </aside>
+  </main>
+}

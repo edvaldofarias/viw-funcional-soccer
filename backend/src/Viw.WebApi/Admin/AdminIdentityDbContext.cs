@@ -26,10 +26,20 @@ public sealed class AdminIdentityDbContext(DbContextOptions<AdminIdentityDbConte
 {
     /// <summary>Eventos de gestão de acessos.</summary>
     public DbSet<SecurityEvent> SecurityEvents => Set<SecurityEvent>();
+    /// <summary>Visualizações e tentativas de login dos últimos 30 dias.</summary>
+    public DbSet<Visit> Visits => Set<Visit>();
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);builder.HasDefaultSchema("admin");
+        builder.Entity<Visit>(e => {
+            e.HasIndex(x => x.AtUtc);
+            e.Property(x => x.Path).HasMaxLength(400);
+            e.Property(x => x.Event).HasMaxLength(24);
+            e.Property(x => x.Device).HasMaxLength(64);
+            e.Property(x => x.Location).HasMaxLength(100);
+            e.HasOne<AdminUser>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
+        });
         builder.Entity<SecurityEvent>(e=> {e.HasKey(x=>x.Id);e.Property(x=>x.Actor).HasMaxLength(200);e.Property(x=>x.Action).HasMaxLength(100);e.HasIndex(x=>x.OccurredAt);});
     }
 }

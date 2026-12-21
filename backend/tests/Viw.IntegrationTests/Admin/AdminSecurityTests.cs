@@ -29,10 +29,13 @@ public sealed class AdminSecurityTests
 
     [Theory]
     [InlineData("/api/admin/players")]
+    [InlineData("/api/admin/home")]
     [InlineData("/api/admin/sources")]
     [InlineData("/api/admin/award-definitions")]
     [InlineData("/api/admin/audit")]
+    [InlineData("/api/admin/championships/11111111-1111-1111-1111-111111111111/closure")]
     [InlineData("/api/admin/users")]
+    [InlineData("/api/admin/visits")]
     public async Task Anonymous_or_monitoring_key_cannot_access_admin(string path)
     {
         // Arrange
@@ -45,14 +48,45 @@ public sealed class AdminSecurityTests
         response.Headers.Location.ShouldBeNull();
         response.Headers.CacheControl!.NoStore.ShouldBeTrue();
     }
-    [Fact]
-    public async Task Editor_cannot_manage_accounts()
+    [Theory]
+    [InlineData("/api/admin/home")]
+    [InlineData("/api/admin/users")]
+    [InlineData("/api/admin/visits")]
+    [InlineData("/api/admin/championships/11111111-1111-1111-1111-111111111111/closure")]
+    public async Task Editor_cannot_access_administrator_screens(string path)
     {
         // Arrange
         using var factory=Factory(testAuthentication:true);using var client=factory.CreateClient();client.DefaultRequestHeaders.Add("X-Test-Role","Editor");
         // Act
-        using var response=await client.GetAsync("/api/admin/users");
+        using var response=await client.GetAsync(path);
         // Assert
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+    [Fact]
+    public async Task Home_publication_requires_administrator_and_csrf()
+    {
+        var service = new Mock<IAdminService>(MockBehavior.Strict);
+        var home = Viw.Contracts.Catalog.HomeContent.Default;
+        service.Setup(x => x.SaveHomeAsync(It.IsAny<Viw.Contracts.Catalog.HomeContent>(), "test-actor",
+            It.IsAny<CancellationToken>())).ReturnsAsync(home);
+        using var factory = Factory(service, true);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Role", "Administrator");
+        (await client.PutAsJsonAsync("/api/admin/home", home)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var csrf = await client.GetFromJsonAsync<CsrfResponse>("/api/admin/session/csrf");
+        client.DefaultRequestHeaders.Add("X-VIW-CSRF", csrf!.Token);
+        (await client.PutAsJsonAsync("/api/admin/home", home)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        service.VerifyAll();
+    }
+
+    [Fact]
+    public async Task Editor_cannot_close_a_championship()
+    {
+        using var factory = Factory(testAuthentication:true);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Role","Editor");
+        using var response = await client.PostAsJsonAsync($"/api/admin/championships/{Guid.NewGuid()}/closure",
+            new CloseEditionCommand("AAAAAAAAAAA=", Guid.NewGuid(), "Conferência da final"));
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
     [Fact]

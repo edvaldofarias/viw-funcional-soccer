@@ -7,7 +7,14 @@ using Viw.Mvc.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddScoped<PortalResponseFilter>();
-builder.Services.AddControllersWithViews(options => options.Filters.AddService<PortalResponseFilter>());
+builder.Services.AddControllersWithViews(options => {
+    options.Filters.AddService<PortalResponseFilter>();
+    if (!string.IsNullOrWhiteSpace(builder.Configuration["Visits:Key"])) options.Filters.Add<VisitFilter>();
+});
+builder.Services.AddHttpClient("visits", (services, client) => {
+    client.BaseAddress = new Uri(services.GetRequiredService<IOptions<ViwApiOptions>>().Value.BaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(2);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHealthChecks();
 builder.Services.AddOptions<ViwApiOptions>()
     .Bind(builder.Configuration.GetSection(ViwApiOptions.SectionName))

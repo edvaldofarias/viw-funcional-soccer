@@ -2,6 +2,27 @@
 
 A API lê o SQL Server preenchido pelo Worker. Não consulta o Firebase durante requisições, não inicia importações e não altera dados. Não aplica migrations ao iniciar.
 
+## Página inicial
+
+`GET /api/v1/home` devolve as seções na ordem de apresentação. Se a página estiver desligada, `enabled` é falso. Textos desativados ficam vazios; listas e cartões ocultos não são publicados. `GET /api/v1/home/photos/{id}` entrega somente fotos visíveis (`image/jpeg`); fotos desativadas ou removidas retornam 404.
+
+O administrador usa `GET` e `PUT /api/admin/home` e `GET /api/admin/home/photos/{id}`. O PUT exige CSRF, versão atual e no máximo 16 MiB (configure também o proxy reverso nessa rota). Envie `photoId` para manter a foto, `photo` com JPEG base64 sem prefixo para substituir ou ambos nulos para remover. O servidor decodifica, verifica as dimensões e recodifica sem o arquivo original. A publicação grava o conjunto e a auditoria em um único `SaveChanges`; uma versão desatualizada retorna 409. Os exemplos da instalação não criam pessoas.
+
+### Persistência — migration `20261218234225_AddHomePublication`
+
+```mermaid
+erDiagram
+    HomePublication ||--o{ HomeInstructor : apresenta
+    Coach ||--o| HomeInstructor : identifica
+    HomePhoto o|--o{ HomeInstructor : ilustra
+```
+
+No esquema `viw`, todas as colunas são obrigatórias, exceto `HomeInstructor.PhotoId`. Não há defaults SQL.
+
+- `HomePublication`: `Id` (PK uniqueidentifier) identifica a página. `Slot` (tinyint, CHECK = 1 e índice único) impede duas publicações simultâneas. `ContentJson` (nvarchar(max), CHECK ISJSON) mantém versão GUID, visibilidade, contatos, seções e unidades ordenadas, sem os professores nem os bytes das fotos. `CreatedAt` (datetimeoffset) guarda o instante de criação; `RowVersion` (rowversion) detecta escritas concorrentes. Antes da primeira publicação a aplicação fornece o conteúdo inicial.
+- `HomeInstructor`: `CoachId` (uniqueidentifier, PK/FK para Coach) impede repetição e resolve o nome atualizado. `PublicationId` (uniqueidentifier, FK) vincula a página. `Position` (int) ordena os cartões. `Role` (nvarchar(200)) e `Bio` (nvarchar(1000)) são textos editoriais. `PhotoId` (uniqueidentifier, FK opcional) aponta para a foto da Home, sem trocar a imagem oficial do técnico. As duas FKs fora da PK são indexadas. Exclusões restritas.
+- `HomePhoto`: `Id` (PK uniqueidentifier) muda a cada substituição. `Jpeg` (varbinary(max)) guarda só o recorte, lido em requisição separada. `Visible` (bit) controla a consulta pública conforme a página e a seção. Referências de unidades ficam no JSON, sem FK, e são conferidas pela aplicação. Fotos descartadas são excluídas na mesma gravação; a auditoria não armazena bytes.
+
 ## Executar
 
 Na pasta `backend`, configure `ConnectionStrings__ViwDatabase` ou User Secrets do projeto `src/Viw.WebApi` com a mesma base utilizada pelo Worker. Aplique as migrations pelo fluxo já documentado e execute:
@@ -47,6 +68,7 @@ As rotas abaixo usam `/api/v1` como prefixo. `{slug}` identifica uma edição ca
 | `/players/{slug}/connections` | Adversários, vitórias, derrotas e companheiros em toda a carreira |
 | `/players/results` | Vitórias, empates, derrotas, gols e hat-tricks por jogador para rankings; filtro `editionId`. Identidades vinculadas somam as edições; cadastros sem vínculo aparecem por edição, com slug vazio |
 | `/players/goalkeepers` | Jogos, jogos sem sofrer gols, gols das equipes sofridos e gols marcados nas edições de goleiro; filtro `editionId` |
+| `/players/rankings/podium` | Quadro de jogadores com pódio em edições encerradas, ordenado por títulos, vices e terceiros. Filtro `editionId`. Conta a melhor posição por edição, como na Wiki. |
 
 Estados de partida aceitos: `Scheduled`, `Live`, `Finished`, `Cancelled`, `Unknown`. Valores inválidos recebem `400`. Listas aceitam `page` (padrão 1, máximo 100000) e `pageSize` (padrão 20, máximo 100). O resultado contém `items`, `page`, `pageSize` e `totalCount`. Ordenações incluem um ID como desempate para paginação estável; consultas grandes não são carregadas integralmente antes de paginar.
 

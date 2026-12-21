@@ -8,6 +8,41 @@ namespace Viw.Infrastructure.Queries;
 
 public sealed partial class ViwQueries
 {
+    public async Task<PageResponse<PlayerPodiumRankingResponse>> PlayerPodiumsAsync(PlayerResultsRequest request, CancellationToken ct)
+    {
+        var editions = await db.ChampionshipEditionRecords.AsNoTracking()
+            .Where(x => x.Status == EditionStatus.Archived && (request.EditionId == null || x.Id == request.EditionId))
+            .ToArrayAsync(ct);
+        var placements = await FinalPlacementsAsync(editions.Select(EditionDto), ct);
+        var teamIds = placements.Values.Where(x => x.Position is >= 1 and <= 3).Select(x => x.Team.Id).ToArray();
+        if (teamIds.Length == 0) return new([], request.Page, request.PageSize, 0);
+
+        var registrations = await (from registration in db.PlayerRegistrationRecords.AsNoTracking()
+            join source in db.SourcePlayerRecords.AsNoTracking() on registration.SourcePlayerId equals source.Id
+            join link in db.PlayerIdentityLinkRecords.AsNoTracking().Where(x => x.UnlinkedAt == null)
+                on source.Id equals link.SourcePlayerId into links
+            from link in links.DefaultIfEmpty()
+            join player in db.PlayerRecords.AsNoTracking() on link.PlayerId equals player.Id into players
+            from player in players.DefaultIfEmpty()
+            where teamIds.Contains(registration.TeamEntryId)
+            select new {
+                Player = player != null
+                    ? new PlayerResponse(player.Id, player.Slug, player.DisplayName, player.OfficialImageId)
+                    : new PlayerResponse(source.Id, "", source.OriginalName, source.SourceImageAssetId),
+                registration.EditionId, registration.TeamEntryId
+            }).ToArrayAsync(ct);
+
+        var ranking = registrations.GroupBy(x => x.Player).Select(group =>
+        {
+            var medals = group.Select(x => placements[(x.EditionId, x.TeamEntryId)]).ToArray();
+            var cups = medals.Select(x => x.Edition).DistinctBy(x => x.Id)
+                .OrderByDescending(x => x.Year).ThenByDescending(x => x.Semester).ThenBy(x => x.Id).ToArray();
+            return new PlayerPodiumRankingResponse(group.Key, PlayerRecordsCalculator.CalculatePodium(medals), cups);
+        }).OrderByDescending(x => x.Podium.Titles).ThenByDescending(x => x.Podium.RunnersUp)
+            .ThenByDescending(x => x.Podium.ThirdPlaces).ThenBy(x => x.Player.Name).ThenBy(x => x.Player.Id).ToArray();
+        return new(ranking.Skip(Offset(request)).Take(request.PageSize).ToArray(), request.Page, request.PageSize, ranking.Length);
+    }
+
     private async Task<(PlayerRecordsResponse Records, PlayerResultsResponse Results, int CupsPlayed, PlayerPodiumResponse Podium)> PlayerCareerAsync(Guid playerId, CancellationToken ct)
     {
         var sources = LinkedSources(playerId);

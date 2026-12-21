@@ -16,15 +16,15 @@ public sealed class InstagramOptions
 public sealed class InstagramFeedService(
     HttpClient http, IOptions<InstagramOptions> options, IMemoryCache cache, ILogger<InstagramFeedService> logger)
 {
-    private const string CacheKey = "instagram-viw-feed";
     private static readonly InstagramFeed NotConfigured = new(InstagramFeedStatus.NotConfigured, []);
     private static readonly InstagramFeed Unavailable = new(InstagramFeedStatus.Unavailable, []);
 
-    public async Task<InstagramFeed> GetAsync(CancellationToken cancellationToken)
+    public async Task<InstagramFeed> GetAsync(string username, CancellationToken cancellationToken)
     {
         var token = options.Value.AccessToken;
         if (string.IsNullOrWhiteSpace(token)) return NotConfigured;
-        if (cache.TryGetValue(CacheKey, out InstagramFeed? cached) && cached is not null) return cached;
+        var cacheKey = $"instagram-viw-feed:{username}";
+        if (cache.TryGetValue(cacheKey, out InstagramFeed? cached) && cached is not null) return cached;
 
         InstagramFeed feed;
         try
@@ -41,7 +41,7 @@ public sealed class InstagramFeedService(
             {
                 var profile = await profileResponse.Content.ReadFromJsonAsync<ProfileResponse>(cancellationToken: cancellationToken);
                 var account = profile?.Data is { Count: 1 } ? profile.Data[0] : profile;
-                if (account is null || !string.Equals(account.Username, "viwfuncionalsoccer", StringComparison.OrdinalIgnoreCase) ||
+                if (account is null || !string.Equals(account.Username, username, StringComparison.OrdinalIgnoreCase) ||
                     string.IsNullOrEmpty(account.UserId) || !account.UserId.All(char.IsAsciiDigit))
                 {
                     logger.LogWarning("Instagram account response was invalid or belongs to a different account.");
@@ -89,7 +89,7 @@ public sealed class InstagramFeedService(
             feed = Unavailable;
         }
 
-        cache.Set(CacheKey, feed, feed.Status == InstagramFeedStatus.Available ? TimeSpan.FromMinutes(15) : TimeSpan.FromMinutes(1));
+        cache.Set(cacheKey, feed, feed.Status == InstagramFeedStatus.Available ? TimeSpan.FromMinutes(15) : TimeSpan.FromMinutes(1));
         return feed;
     }
 

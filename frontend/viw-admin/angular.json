@@ -14,13 +14,15 @@
             "tsConfig": "tsconfig.app.json",
             "index": "src/index.html",
             "styles": [
-              "node_modules/bootstrap/dist/css/bootstrap.min.css",
+              "node_modules/admin-lte/dist/css/adminlte.min.css",
               "node_modules/datatables.net-bs5/css/dataTables.bootstrap5.css",
               "src/styles.css",
               "../shared/table-theme.css"
             ],
             "outputPath": "dist/viw-admin",
-            "assets": []
+            "assets": [
+              { "glob": "viw-circular.png", "input": "src", "output": "images" }
+            ]
           },
           "configurations": {
             "production": {

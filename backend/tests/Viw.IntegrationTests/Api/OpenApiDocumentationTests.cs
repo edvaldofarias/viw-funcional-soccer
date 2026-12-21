@@ -18,7 +18,7 @@ public sealed class OpenApiDocumentationTests(WebApplicationFactory<Program> fac
             .Where(path => path.Name.StartsWith("/api/v1/", StringComparison.Ordinal)).ToArray();
 
         // Assert
-        paths.Length.ShouldBe(25);
+        paths.Length.ShouldBe(28);
         foreach (var path in paths)
         {
             var operation = path.Value.GetProperty("get");
@@ -26,7 +26,8 @@ public sealed class OpenApiDocumentationTests(WebApplicationFactory<Program> fac
             operation.GetProperty("description").GetString().ShouldNotBeNullOrWhiteSpace();
             var success = operation.GetProperty("responses").GetProperty("200");
             success.GetProperty("description").GetString().ShouldNotBeNullOrWhiteSpace();
-            success.GetProperty("content").GetProperty("application/json").GetProperty("schema").ValueKind.ShouldBe(JsonValueKind.Object);
+            var mediaType = path.Name == "/api/v1/home/photos/{id}" ? "image/jpeg" : "application/json";
+            success.GetProperty("content").GetProperty(mediaType).GetProperty("schema").ValueKind.ShouldBe(JsonValueKind.Object);
         }
     }
 

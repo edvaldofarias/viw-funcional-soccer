@@ -3,6 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Viw.Application.Imports;
+using Viw.Application.Admin;
+using Viw.Contracts.Admin;
+using Viw.Domain.Competition.Enum;
+using Viw.Infrastructure.Admin;
+using Viw.Infrastructure.Queries;
 using Viw.Infrastructure.Imports;
 using Viw.IntegrationTests.Support;
 
@@ -10,6 +15,86 @@ namespace Viw.IntegrationTests.Imports;
 
 public sealed class ImportCoordinatorTests
 {
+    [SqlServerFact]
+    public async Task Only_finished_tournament_archives_the_edition_and_later_corrections_still_apply()
+    {
+        await using var database = await SqlServerTestDatabase.CreateAsync();
+        var source = new FixtureSource { HomeResultOrder = 0, AwayResultOrder = 3 };
+        var coordinator = Create(database, source);
+        var db = database.Context;
+        foreach (var status in new int?[] { null, 2, 3, 4, 5 })
+        {
+            source.TournamentStatus = status;
+            (await coordinator.RunAsync(default)).Failed.ShouldBe(0);
+            var edition = await db.ChampionshipEditionRecords.AsNoTracking().SingleAsync(x => x.Slug == "fixture-import");
+            edition.Status.ShouldBe(status == 5 ? EditionStatus.Archived : EditionStatus.Active);
+        }
+        source.TournamentStatus = 2;
+        source.HomeResultOrder = 3;
+        source.AwayResultOrder = 0;
+        (await coordinator.RunAsync(default)).Failed.ShouldBe(0);
+        var result = await new ViwQueries(db).CompetitionViewAsync("fixture-import", default);
+        result.ShouldNotBeNull().Overall.Single(x => x.Position == 1).Team.Name.ShouldBe("Fora");
+    }
+
+    [SqlServerFact]
+    public async Task Manual_closure_checks_preview_audits_and_keeps_syncing_official_results()
+    {
+        await using var database = await SqlServerTestDatabase.CreateAsync();
+        var source = new FixtureSource { TournamentStatus = 2, Phase = "final" };
+        var coordinator = Create(database, source);
+        (await coordinator.RunAsync(default)).Failed.ShouldBe(0);
+        var db = database.Context;
+        var id = await db.ChampionshipEditionRecords.Where(x => x.Slug == "fixture-import").Select(x => x.Id).SingleAsync();
+        var admin = new AdminService(db);
+        var preview = await admin.EditionClosureAsync(id, default);
+        preview.ChampionName.ShouldBe("Casa");
+        var command = new CloseEditionCommand(preview.Version, preview.ChampionId!.Value, "Final conferida");
+        source.HomeResultOrder = 3; source.AwayResultOrder = 0;
+        (await coordinator.RunAsync(default)).Failed.ShouldBe(0);
+        var conflict = await Should.ThrowAsync<AdminRuleException>(() => admin.CloseEditionAsync(id, command, "admin", default));
+        conflict.Status.ShouldBe(409);
+        db.ChangeTracker.Clear();
+        preview = await admin.EditionClosureAsync(id, default);
+        preview.ChampionName.ShouldBe("Fora");
+        var closed = await admin.CloseEditionAsync(id, command with { ChampionId = preview.ChampionId!.Value }, "admin", default);
+        closed.Status.ShouldBe("Archived");
+        (await db.AuditEntryRecords.SingleAsync(x => x.EntityId == id)).Reason.ShouldBe(command.Reason);
+        source.Goals = 2;
+        (await coordinator.RunAsync(default)).Failed.ShouldBe(0);
+        (await admin.EditionClosureAsync(id, default)).Status.ShouldBe("Archived");
+        source.TournamentStatus = 5; source.HomeResultOrder = 0; source.AwayResultOrder = 1;
+        (await coordinator.RunAsync(default)).Failed.ShouldBe(0);
+        (await admin.EditionClosureAsync(id, default)).ChampionName.ShouldBe("Casa");
+    }
+
+    [SqlServerFact]
+    public async Task Manual_closure_rejects_pending_matches_and_undecided_finals()
+    {
+        await using var database = await SqlServerTestDatabase.CreateAsync();
+        var db = database.Context;
+        var edition = await db.ChampionshipEditionRecords.SingleAsync(x => x.Id == database.Data.Edition.Id);
+        edition.Status = EditionStatus.Active;
+        var match = database.Data.CreateMatch();
+        match.OriginalTitle = "Final";
+        var phase = new Viw.Domain.Competition.CompetitionPhase { EditionId = edition.Id, Name = "Final", ExternalId = "final", SortOrder = 1 };
+        match.PhaseId = phase.Id;
+        db.AddRange(phase, match);
+        await db.SaveChangesAsync();
+        var admin = new AdminService(db);
+        var preview = await admin.EditionClosureAsync(edition.Id, default);
+        preview.Pending.ShouldBe(1);
+        var command = new CloseEditionCommand(preview.Version, database.Data.Home.Id, "Conferência");
+        await Should.ThrowAsync<AdminRuleException>(() => admin.CloseEditionAsync(edition.Id, command, "admin", default));
+        match.Status = MatchStatus.Finished;
+        match.HomeScore = match.AwayScore = 2;
+        await db.SaveChangesAsync();
+        await Should.ThrowAsync<AdminRuleException>(() => admin.CloseEditionAsync(edition.Id, command, "admin", default));
+        match.HomePenalties = 5; match.AwayPenalties = 4;
+        await db.SaveChangesAsync();
+        (await admin.EditionClosureAsync(edition.Id, default)).ChampionId.ShouldBe(database.Data.Home.Id);
+    }
+
     [SqlServerFact]
     public async Task Catalog_replaces_numbered_phase_but_preserves_specific_source_title()
     {
@@ -298,6 +383,7 @@ public sealed class ImportCoordinatorTests
     private sealed class FixtureSource : IChampionshipSource
     {
         public int Goals { get; set; } = 1;
+        public int? TournamentStatus { get; set; }
         public string PhaseTitle { get; set; } = "Grande Final";
         public bool FailDetails { get; set; }
         public string? Phase { get; set; }
@@ -317,7 +403,7 @@ public sealed class ImportCoordinatorTests
                 "fs" => Knockout
                     ? new Dictionary<string,object> { ["fase-1"] = new { title = "Primeira fase" }, ["fase-2"] = new { title = "Quartas de final" } }
                     : new Dictionary<string,object> { [Phase ?? "unassigned"] = new { title = PhaseTitle } },
-                "info" => new { name = "Copa de teste" },
+                "info" => new { name = "Copa de teste", st = TournamentStatus },
                 "teams" => CrossedGroups || RoundRobin
                     ? new { home = new { name = "Casa" }, away = new { name = "Fora" }, extra1 = new { name = "Extra Um" }, extra2 = new { name = "Extra Dois" } }
                     : new { home = new { name = "Casa", col = HomeResultOrder }, away = new { name = "Fora", col = AwayResultOrder } },

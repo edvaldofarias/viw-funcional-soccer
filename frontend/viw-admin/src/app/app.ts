@@ -1,21 +1,89 @@
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { Api, message } from './api';
-@Component({selector:'viw-admin',standalone:true,imports:[FormsModule,RouterLink,RouterLinkActive,RouterOutlet],template:`
-@if(loading()){<main class="loading" aria-live="polite">Abrindo o Admin VIW…</main>}
-@else if(!api.session()){
- <main class="login"><section><a class="wordmark" href="/">VIW<span>ADMIN</span></a><p class="eyebrow">ÁREA RESTRITA</p><h1>Cuide da nossa<br>história.</h1><p>Entre com sua conta administrativa.</p>
- <form (ngSubmit)="login()" #form="ngForm"><label>E-mail<input class="form-control" type="email" name="email" [(ngModel)]="email" required autocomplete="username" maxlength="256"></label><label>Senha<input class="form-control" type="password" name="password" [(ngModel)]="password" required autocomplete="current-password" maxlength="512"></label><p role="alert" class="error">{{error()}}</p><button [disabled]="busy()||form.invalid">{{busy()?'Entrando…':'Entrar no Admin →'}}</button></form><small>Contas são criadas por um administrador. Não há cadastro público.</small></section><aside><span>VIW</span><h2>O jogo passa.<br>A história fica.</h2></aside></main>
-}@else{
- <div class="app"><aside class="sidebar"><a routerLink="/players" class="wordmark">VIW<span>ADMIN</span></a><p class="eyebrow">GESTÃO ESPORTIVA</p><nav aria-label="Administração">
- <a routerLink="/players" routerLinkActive="active">Jogadores</a><a routerLink="/positions" routerLinkActive="active">Posições e goleiros</a><a routerLink="/identities" routerLinkActive="active">Unir jogadores</a><a routerLink="/awards" routerLinkActive="active">Prêmios e seleções</a><a routerLink="/coaches" routerLinkActive="active">Técnicos</a><a routerLink="/assignments" routerLinkActive="active">Equipes e técnicos</a><a routerLink="/audit" routerLinkActive="active">Histórico de alterações</a>
- @if(api.session()!.roles.includes('Administrator')){<a routerLink="/accounts" routerLinkActive="active">Contas e acessos</a>}
- <a routerLink="/password" routerLinkActive="active">Minha senha</a></nav><div class="sidebar-bottom"><p>{{api.session()!.email}}</p><button class="btn btn-link quiet" (click)="logout()" [disabled]="busy()">Sair</button><p class="error" role="alert">{{error()}}</p></div></aside><main class="workspace"><router-outlet /></main></div>
-}`})
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NgIcon } from '@ng-icons/core';
+import {
+ bootstrapPeople, bootstrapGrid, bootstrapIntersect, bootstrapTrophy, bootstrapPersonBadge,
+ bootstrapShieldCheck, bootstrapClockHistory, bootstrapPersonLock, bootstrapBarChart,
+ bootstrapKey, bootstrapList, bootstrapSun, bootstrapMoonStars, bootstrapSliders, bootstrapFlag, bootstrapHouse
+} from '@ng-icons/bootstrap-icons';
+import { Api, message, pendingRequests, sessionReady } from './api';
+import { ViwModal } from './modal';
+
+export async function administratorOnly() {
+  const api = inject(Api);
+  const router = inject(Router);
+  await inject(sessionReady);
+  return api.session()?.roles.includes('Administrator') || router.parseUrl('/players');
+}
+
+@Component({
+ selector:'viw-admin', standalone:true, imports:[FormsModule,RouterLink,RouterLinkActive,RouterOutlet,NgIcon,ViwModal],
+ templateUrl:'./app.html',
+ host: {
+   '[attr.data-bs-theme]':'theme()', '[attr.data-accent]':'accent()', '[class.rounded-actions]':'rounded()',
+   '[class.app-wrapper]':'!!api.session() && !loading()'
+ }
+})
 export class App implements OnInit {
+ readonly pending = inject(pendingRequests);
+ readonly navigating = inject(Router).currentNavigation;
+ readonly icons = {bootstrapList,bootstrapSun,bootstrapMoonStars,bootstrapSliders};
+ readonly links = [
+   {group:'Gestão esportiva', path:'players', label:'Jogadores', icon:bootstrapPeople},
+   {path:'positions', label:'Posições e goleiros', icon:bootstrapGrid},
+   {path:'identities', label:'Unir jogadores', icon:bootstrapIntersect},
+   {path:'awards', label:'Prêmios e seleções', icon:bootstrapTrophy},
+   {path:'coaches', label:'Técnicos', icon:bootstrapPersonBadge},
+   {path:'assignments', label:'Equipes e técnicos', icon:bootstrapShieldCheck},
+   {group:'Administração', path:'audit', label:'Histórico de alterações', icon:bootstrapClockHistory},
+   {admin:true, path:'home', label:'Home', icon:bootstrapHouse},
+   {admin:true, path:'championships', label:'Campeonatos', icon:bootstrapFlag},
+   {admin:true, path:'accounts', label:'Contas e acessos', icon:bootstrapPersonLock},
+   {admin:true, path:'visits', label:'Visitas', icon:bootstrapBarChart},
+   {path:'password', label:'Minha senha', icon:bootstrapKey}
+ ];
+ readonly colors = ['Azul','Verde','Violeta'];
+ readonly storageWarning = signal('');
+ readonly theme = signal(this.preference('theme', ['light','dark'], globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+ readonly accent = signal(this.preference('accent', this.colors, 'Azul'));
+ readonly rounded = signal(this.preference('shape', ['pill','standard'], 'standard') === 'pill');
+ readonly menuOpen = signal(globalThis.matchMedia?.('(min-width: 961px)').matches ?? false);
+
+ private preference(key:string, options:string[], fallback:string) {
+   try {
+     const value = localStorage.getItem('viw.admin.' + key);
+     return value && options.includes(value) ? value : fallback;
+   } catch {
+     this.storageWarning.set('Não foi possível ler as preferências deste navegador.');
+     return fallback;
+   }
+ }
+ customize(theme:string, accent:string, rounded:boolean) {
+   this.theme.set(theme);
+   this.accent.set(accent);
+   this.rounded.set(rounded);
+   try {
+     localStorage.setItem('viw.admin.theme', theme);
+     localStorage.setItem('viw.admin.accent', accent);
+     localStorage.setItem('viw.admin.shape', rounded ? 'pill' : 'standard');
+     this.storageWarning.set('');
+   } catch {
+     this.storageWarning.set('Não foi possível salvar a aparência neste navegador.');
+   }
+ }
+ closeMobileMenu() {
+   if(globalThis.matchMedia?.('(max-width: 960px)').matches) this.menuOpen.set(false);
+ }
+ async record(outlet:RouterOutlet){
+   const path=outlet.activatedRoute.snapshot.routeConfig?.path;
+   if(!path)return;
+   try{await this.api.change('POST','admin/visits',{path:'/'+path});}
+   catch(e){this.error.set('Falha ao registrar visita. '+message(e));}
+ }
  api=inject(Api);loading=signal(true);busy=signal(false);error=signal('');email='';password='';
- async ngOnInit(){await this.api.restore();this.loading.set(false);}
+ private readonly ready = inject(sessionReady);
+ async ngOnInit(){await this.ready;this.loading.set(false);}
  async login(){this.busy.set(true);this.error.set('');try{await this.api.login(this.email,this.password);this.password='';}catch(e){this.error.set(message(e));this.password='';}finally{this.busy.set(false);}}
  async logout(){this.busy.set(true);try{await this.api.logout();}catch(e){this.error.set(message(e));}finally{this.busy.set(false);}}
 }

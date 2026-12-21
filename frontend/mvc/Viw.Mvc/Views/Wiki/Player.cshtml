@@ -1,4 +1,10 @@
 @model WikiPlayerPage
+@section Scripts {
+    @if (Model.CurrentPodium is not null)
+    {
+        <script src="~/js/podium.js" asp-append-version="true" defer></script>
+    }
+}
 @{
     var player = Model.Player.Player; var stats = Model.Player.Statistics;
     var history = Model.History.Items.OrderBy(x => x.Edition.Year).ThenBy(x => x.Edition.Semester).ToArray();
@@ -35,7 +41,27 @@
             <header class="wiki-article-header">
                 <p class="eyebrow">ARQUIVO HISTÓRICO VIW</p>
                 <h1>@player.Name</h1>
-                <p>Jogador de futebol da comunidade VIW</p>
+                @if (Model.CurrentPodium is { } current)
+                {
+                    var (medal, title) = current.FinalPosition switch {
+                        1 => ("🥇", "Atual campeão"),
+                        2 => ("🥈", "Atual vice-campeão"),
+                        _ => ("🥉", "3º lugar na última edição")
+                    };
+                    <div class="wiki-current-podium" data-place="@current.FinalPosition">
+                        <span aria-hidden="true">@medal</span>
+                        <div><strong>@title</strong>
+                            <button type="button" class="wiki-podium-replay" aria-label="Repetir comemoração: @title" title="Repetir comemoração" hidden>↻</button>
+                            <br />
+                            <a href="@PortalRoutes.Team(current.Edition.Slug, current.Team.Id)">@current.Team.Name</a>
+                            · @current.Edition.Name @current.Edition.Year/@current.Edition.Semester
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <p>Jogador de futebol da comunidade VIW</p>
+                }
                 <partial name="_Share" />
             </header>
             <aside class="@infoboxClass" aria-label="Perfil e conquistas de @player.Name">

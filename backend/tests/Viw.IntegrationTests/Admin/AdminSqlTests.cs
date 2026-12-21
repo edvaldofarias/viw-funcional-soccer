@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Viw.Application.Admin;
 using Viw.Contracts.Admin;
+using Viw.Contracts.Catalog;
+using SkiaSharp;
 using Viw.Domain.Competition;
 using Viw.Infrastructure.Admin;
 using Viw.IntegrationTests.Support;
@@ -9,6 +11,101 @@ namespace Viw.IntegrationTests.Admin;
 
 public sealed class AdminSqlTests
 {
+    [SqlServerFact]
+    public async Task Home_publishes_current_coach_name_and_limits_access_to_visible_photos()
+    {
+        await using var database = await SqlServerTestDatabase.CreateAsync();
+        var db = database.Context;
+        var coach = new Coach { DisplayName = "Ana", Slug = "ana" };
+        db.Add(coach);
+        await db.SaveChangesAsync();
+        var service = new AdminService(db);
+        var original = await service.HomeAsync(false, default);
+        using var bitmap = new SKBitmap(480, 480);
+        using var image = bitmap.Encode(SKEncodedImageFormat.Jpeg, 85);
+        var teacher = new HomeTeacher(coach.Id, "Ignorado", "Professora", "Fundamentos", Photo: Convert.ToBase64String(image.ToArray()));
+        var saved = await service.SaveHomeAsync(original with { Teachers = [teacher], Phone = "5511999999999", Message = "Olá!" }, "admin", default);
+        var id = saved.Teachers.Single().PhotoId!.Value;
+        saved.Teachers.Single().Photo.ShouldBeNull();
+        coach.DisplayName = "Ana Lima";
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        (await service.HomeAsync(true, default)).Teachers.Single().Name.ShouldBe("Ana Lima");
+        (await service.HomePhotoAsync(id, true, default)).ShouldNotBeNull();
+        var stale = await Should.ThrowAsync<AdminRuleException>(() => service.SaveHomeAsync(original, "admin", default));
+        stale.Status.ShouldBe(409);
+
+        var hidden = await service.SaveHomeAsync(saved with
+        {
+            Sections = saved.Sections.Select(s => s.Key is "coaches" or "whatsapp" ? s with { Enabled = false } : s).ToArray()
+        }, "admin", default);
+        db.ChangeTracker.Clear();
+        var visible = await service.HomeAsync(true, default);
+        visible.Teachers.ShouldBeEmpty();
+        visible.Phone.ShouldBeEmpty();
+        visible.Message.ShouldBeEmpty();
+        visible.Units.ShouldNotBeEmpty();
+        (await service.HomePhotoAsync(id, true, default)).ShouldBeNull();
+        (await service.HomePhotoAsync(id, false, default)).ShouldNotBeNull();
+        await service.SaveHomeAsync(hidden with { Enabled = false, Teachers = [] }, "admin", default);
+        (await service.HomePhotoAsync(id, false, default)).ShouldBeNull();
+        (await service.HomeAsync(true, default)).Units.ShouldBeEmpty();
+        (await service.HomeAsync(false, default)).Units.ShouldNotBeEmpty();
+        (await db.AuditEntryRecords.CountAsync(x => x.EntityType == "HomePublication")).ShouldBe(3);
+    }
+
+    [SqlServerFact]
+    public async Task Home_can_add_and_reorder_teachers_after_publication_and_restore_unit_photo()
+    {
+        await using var database = await SqlServerTestDatabase.CreateAsync();
+        var db = database.Context;
+        var first = new Coach { DisplayName = "Pedro", Slug = "pedro" };
+        var second = new Coach { DisplayName = "Ana", Slug = "ana" };
+        db.AddRange(first, second);
+        await db.SaveChangesAsync();
+        var service = new AdminService(db);
+        var original = HomeContent.Default;
+        using var bitmap = new SKBitmap(960, 360);
+        using var image = bitmap.Encode(SKEncodedImageFormat.Jpeg, 85);
+        var draft = await service.SaveHomeAsync(original with
+        {
+            Enabled = false,
+            Units = [original.Units[0] with { Photo = Convert.ToBase64String(image.ToArray()) }],
+            Teachers = [new(first.Id, "", "Professor", "")]
+        }, "admin", default);
+        db.ChangeTracker.Clear();
+        var photo = draft.Units.Single().PhotoId!.Value;
+        (await service.HomePhotoAsync(photo, true, default)).ShouldBeNull();
+        await service.SaveHomeAsync(draft with
+        {
+            Enabled = true,
+            Teachers = [new(second.Id, "", "Professora", ""), .. draft.Teachers]
+        }, "admin", default);
+        db.ChangeTracker.Clear();
+        var page = await service.HomeAsync(true, default);
+        page.Teachers.Select(t => t.Name).ShouldBe(new[] { "Ana", "Pedro" });
+        (await service.HomePhotoAsync(photo, true, default)).ShouldNotBeNull();
+    }
+
+    [SqlServerFact]
+    public async Task Home_rejects_invalid_uploads_links_contacts_and_coach_ids_before_publishing()
+    {
+        await using var database = await SqlServerTestDatabase.CreateAsync();
+        var service = new AdminService(database.Context);
+        var home = HomeContent.Default;
+        var teacher = new HomeTeacher(Guid.NewGuid(), "", "Professor", "");
+        foreach (var invalid in new[]
+        {
+            home with { Phone = "+5511", Message = "Olá" },
+            home with { Teachers = [teacher] },
+            home with { Units = [home.Units[0] with { Photo = "YWJj" }] },
+            home with { Sections = home.Sections.Select(s => s.Key == "explore"
+                ? s with { Cards = [s.Cards[0] with { Url = "javascript:alert(1)" }] } : s).ToArray() }
+        })
+            await Should.ThrowAsync<AdminRuleException>(() => service.SaveHomeAsync(invalid, "admin", default));
+        (await service.HomeAsync(false, default)).Version.ShouldBe(Guid.Empty);
+    }
+
     [SqlServerFact]
     public async Task Award_source_search_limits_to_match_teams_before_name_search()
     {

@@ -1,13 +1,25 @@
 import { vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient, HttpErrorResponse } from '@angular/common/http';
+import { provideHttpClient, HttpErrorResponse, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
-import { Api, Choice, Source, message } from './api';
+import { Api, Choice, Source, loadingInterceptor, message, pendingRequests } from './api';
 import { Positions } from './positions';
 
 describe('Sessão do Admin',()=>{
  afterEach(()=>{try{TestBed.inject(HttpTestingController).verify();}finally{TestBed.resetTestingModule();}});
- function setup(){TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting()]});return {api:TestBed.inject(Api),http:TestBed.inject(HttpTestingController)};}
+ function setup(){TestBed.configureTestingModule({providers:[provideHttpClient(withInterceptors([loadingInterceptor])),provideHttpClientTesting()]});return {api:TestBed.inject(Api),http:TestBed.inject(HttpTestingController)};}
+ it('mantém o carregamento até a última consulta terminar, inclusive com erro',async()=>{
+  const {api,http}=setup();
+  const pending=TestBed.inject(pendingRequests);
+  const players=api.get('admin/players');
+  const coaches=api.get('admin/coaches');
+  http.expectOne('/api/admin/players').flush([]);
+  await players;
+  expect(pending()).toBe(1);
+  http.expectOne('/api/admin/coaches').flush(null,{status:500,statusText:'Erro'});
+  await expect(coaches).rejects.toBeInstanceOf(HttpErrorResponse);
+  expect(pending()).toBe(0);
+ });
  it('coleta todas as páginas do grid mantendo os filtros antes da ordenação local',async()=>{
   const {api,http}=setup();
   const result=api.all<{id:number}>('admin/sources?editionId=copa&search=Nome');

@@ -3,6 +3,12 @@ namespace Viw.Contracts.Admin;
 
 /// <summary>Resultado paginado de uma consulta administrativa.</summary>
 public sealed record AdminPage<T>(IReadOnlyList<T> Items, int Page, int TotalCount);
+/// <summary>Resultado previsto para a edição com as regras de classificação de uma copa encerrada.</summary>
+public sealed record EditionClosureRow(string Status, string Version, int Finished, int Pending,
+    Guid? ChampionId, string? ChampionName, string? BlockedReason);
+/// <summary>Confirma o campeão apresentado na prévia, sem permitir a escolha manual da equipe.</summary>
+public sealed record CloseEditionCommand([Required] string Version, Guid ChampionId,
+    [Required, StringLength(200, MinimumLength = 5)] string Reason);
 /// <summary>Identificador, nome e versão de um cadastro oficial.</summary>
 public sealed record PersonRow(Guid Id, string Name, string Slug, Guid? ImageId, string Version, IReadOnlyList<string>? Championships = null);
 /// <summary>Cadastro da fonte e identidade atual, sem tokens ou URLs privadas.</summary>

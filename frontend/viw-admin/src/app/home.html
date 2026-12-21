@@ -1,0 +1,142 @@
+<header class="page-header"><div><p class="eyebrow">VIW / Administração</p><h1>Home</h1></div></header>
+@if (content(); as page) {
+  <p class="intro">Abra uma seção para editar. Salvar atualiza a página inteira, inclusive as seções desativadas.</p>
+  @if (!page.teachers.length) {
+    <p class="review">Os professores ilustrativos aparecem apenas antes da primeira publicação. Salvar sem professores oculta esta seção.</p>
+  }
+  <div (input)="notice.set('')" (click)="notice.set('')" [attr.inert]="busy() ? '' : null">
+    <div class="panel publish">
+      <div class="actions">
+        <label class="switch me-auto mb-0"><input type="checkbox" [(ngModel)]="page.enabled">Home ativa</label>
+        <button type="button" (click)="save()" [disabled]="busy()">{{busy() ? 'Salvando…' : 'Salvar Home'}}</button>
+      </div>
+      <p class="error mt-2 mb-0" role="alert">{{error()}}</p>
+      <p class="success mt-2 mb-0" role="status">{{notice()}}</p>
+    </div>
+    @for (section of page.sections; track section.key) {
+      <details class="panel">
+        <summary>
+          <span [class.active]="section.enabled">{{section.enabled ? 'Ativa' : 'Inativa'}}</span>
+          {{names[section.key]}}
+          @if (section.key === 'locations') { ({{page.units.length}}) }
+          @if (section.key === 'coaches') { ({{page.teachers.length}}) }
+        </summary>
+        <label class="switch"><input type="checkbox" [(ngModel)]="section.enabled">Exibir seção</label>
+        <viw-home-text [section]="section.key" [item]="section"/>
+        @switch (section.key) {
+          @case ('social') {
+            <label>Perfil do Instagram (sem &#64;)<input required maxlength="30" [(ngModel)]="page.instagram"></label>
+          }
+          @case ('whatsapp') {
+            <label>Número com DDI<input type="tel" inputmode="numeric" maxlength="15" [(ngModel)]="page.phone">
+              <small>Use 8 a 15 dígitos, sem zero inicial. Deixe vazio para usar o link anterior.</small>
+            </label>
+            <label>Mensagem inicial (somente com número)
+              <textarea class="form-control" maxlength="500" [(ngModel)]="page.message"></textarea>
+            </label>
+          }
+          @case ('hero') {
+            <h2>Assinaturas</h2>
+            @for (card of section.cards; track card) {
+              <viw-home-text [section]="section.key" [item]="card"/>
+            }
+          }
+          @case ('about') {
+            <h2>Texto em destaque</h2>
+            @for (card of section.cards; track card) {
+              <viw-home-text [section]="section.key" [item]="card"/>
+            }
+          }
+          @case ('training')
+          @case ('explore') {
+            @for (card of section.cards; track card) {
+              <article>
+                <viw-home-order label="Cartão" [list]="section.cards" [index]="$index"/>
+                <label class="switch"><input type="checkbox" [(ngModel)]="card.enabled">Exibir cartão</label>
+                <viw-home-text [section]="section.key" [item]="card"/>
+              </article>
+            }
+            <button type="button" class="quiet" [disabled]="section.cards.length >= 20" (click)="addCard(section)">
+              + Adicionar cartão ({{section.cards.length}}/20)
+            </button>
+          }
+          @case ('locations') {
+            @for (unit of page.units; track unit) {
+              <article>
+                <viw-home-order label="Unidade" [list]="page.units" [index]="$index"/>
+                <div class="form-grid">
+                  <label>Nome<input required maxlength="200" [(ngModel)]="unit.name"></label>
+                  <label>Endereço<input required maxlength="200" [(ngModel)]="unit.street"></label>
+                  <label>Cidade<input required maxlength="200" [(ngModel)]="unit.city"></label>
+                  <label>UF<select class="form-select" required [(ngModel)]="unit.state">
+                    <option value="">Selecione</option>
+                    @for (state of states; track state) { <option [value]="state">{{state}}</option> }
+                  </select></label>
+                  <label>CEP<input required maxlength="200" [(ngModel)]="unit.postalCode"></label>
+                </div>
+                <label>Horários (uma linha por dia)
+                  <textarea required rows="4" class="form-control" maxlength="2000"
+                    placeholder="Terça: 19h às 20h, 20h às 21h" [(ngModel)]="unit.schedule"></textarea>
+                </label>
+                <viw-home-photo [target]="unit"/>
+              </article>
+            }
+            <button type="button" class="quiet" [disabled]="page.units.length >= 50" (click)="addUnit()">
+              + Adicionar unidade ({{page.units.length}}/50)
+            </button>
+          }
+          @case ('coaches') {
+            @let selected = selectedCoaches();
+            @for (teacher of page.teachers; track teacher) {
+              <article>
+                <viw-home-order label="Professor" [list]="page.teachers" [index]="$index"/>
+                <div class="form-grid">
+                  <label>Técnico<select class="form-select" required [ngModel]="teacher.coachId"
+                    (ngModelChange)="selectCoach(teacher, $event)">
+                    <option value="">Selecione</option>
+                    @for (coach of coaches; track coach.id) {
+                      <option [value]="coach.id" [disabled]="teacher.coachId !== coach.id && selected.has(coach.id)">{{coach.name}}</option>
+                    }
+                  </select></label>
+                  <label>Função<input required maxlength="200" [(ngModel)]="teacher.role"></label>
+                </div>
+                <label>Biografia<textarea class="form-control" maxlength="1000" [(ngModel)]="teacher.bio"></textarea></label>
+                <viw-home-photo [target]="teacher" [portrait]="true"/>
+              </article>
+            }
+            <div class="actions">
+              @if (page.teachers.length < coaches.length) {
+                <button type="button" class="quiet" [disabled]="page.teachers.length >= 50"
+                  (click)="addTeacher()">+ Adicionar professor existente</button>
+              }
+              <button type="button" [disabled]="page.teachers.length >= 50"
+                (click)="openCoach()">+ Cadastrar novo professor</button>
+            </div>
+          }
+        }
+      </details>
+    }
+  </div>
+  @if (creatingCoach()) {
+    <dialog viwModal class="person-editor" aria-labelledby="coach-title"
+      (cancel)="$event.preventDefault(); !busy() && creatingCoach.set(false)"
+      (keydown.escape)="$event.preventDefault(); !busy() && creatingCoach.set(false)">
+      <h2 id="coach-title">Novo professor</h2>
+      <p>O cadastro cria um técnico imediatamente. Para exibi-lo no site, salve a Home.</p>
+      <form #coachForm="ngForm" (ngSubmit)="createCoach()">
+        <label>Nome oficial<input autofocus class="form-control" name="name" required maxlength="100"
+          [ngModel]="coachName" (ngModelChange)="suggestSlug($event)"></label>
+        <label>Endereço da página (slug)<input class="form-control" name="slug" required maxlength="100"
+          pattern="[a-z0-9]+(-[a-z0-9]+)*" [(ngModel)]="coachSlug"></label>
+        <small>Use letras minúsculas, números e hífens. Exemplo: joao-silva.</small>
+        <p class="error" role="alert">{{coachError()}}</p>
+        <div class="actions">
+          <button [disabled]="busy() || coachForm.invalid || coachName.trim().length < 2">Cadastrar e adicionar</button>
+          <button type="button" class="secondary" [disabled]="busy()" (click)="creatingCoach.set(false)">Cancelar</button>
+        </div>
+      </form>
+    </dialog>
+  }
+} @else {
+  <p class="error" role="alert">{{error()}}</p>
+}

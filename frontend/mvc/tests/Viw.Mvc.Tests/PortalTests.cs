@@ -568,6 +568,33 @@ public sealed class PortalTests
     }
 
     [Theory]
+    [InlineData(1, "Atual campeão")]
+    [InlineData(2, "Atual vice-campeão")]
+    [InlineData(3, "3º lugar na última edição")]
+    [InlineData(4, null)]
+    public async Task Wiki_celebrates_only_the_latest_archived_podium(int position, string? title)
+    {
+        await using var fixture = new PortalFixture();
+        fixture.Api.Archived = true;
+        var edition = new EditionResponse(FixtureApi.EditionId, Guid.Empty, "copa", "Copa de Teste", 2026, 2, "Archived", "America/Sao_Paulo", null, null);
+        PlayerHistoryResponse Entry(EditionResponse cup, int place, string team) =>
+            new(cup, new(Guid.NewGuid(), team, null), "Reis", DateTimeOffset.UtcNow, null, FinalPosition: place);
+        var previous = Entry(edition with { Id = FixtureApi.PreviousEditionId, Year = 2025 }, 1, "Anterior");
+        fixture.Api.PlayerHistory = [previous, Entry(edition, 4, "Outra"), Entry(edition, position, "Aurora")];
+        using var client = fixture.CreateClient();
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync("/wiki/jogadores/leo-reis"));
+        if (title is null) html.ShouldNotContain("wiki-current-podium");
+        else
+        {
+            html.ShouldContain($"class=\"wiki-current-podium\" data-place=\"{position}\"");
+            html.ShouldContain($"<strong>{title}</strong>");
+            html.ShouldContain("Copa de Teste 2026/2");
+        }
+        fixture.Api.PlayerHistory = [previous];
+        (await client.GetStringAsync("/wiki/jogadores/leo-reis")).ShouldNotContain("wiki-current-podium");
+    }
+
+    [Theory]
     [InlineData(2, 3, 4, "gold")]
     [InlineData(0, 3, 4, "silver")]
     [InlineData(0, 0, 4, "bronze")]
@@ -964,11 +991,10 @@ public sealed class PortalTests
     }
 
     [Fact]
-    public async Task Institutional_home_remains_available_when_catalog_api_is_down()
+    public async Task Institutional_home_uses_original_content_before_first_publication()
     {
         // Arrange
         await using var fixture = new PortalFixture();
-        fixture.Api.Fail = true;
         using var client = fixture.CreateClient();
         // Act
         using var response = await client.GetAsync("/");
@@ -980,7 +1006,7 @@ public sealed class PortalTests
         html.ShouldContain("href=\"https://wa.me/message/VEKIJIMYIVQEA1\"");
         html.ShouldContain("https://www.instagram.com/viwfuncionalsoccer/");
         html.ShouldContain("href=\"/campeonatos\"");
-        fixture.Api.Requests.ShouldBeEmpty();
+        fixture.Api.Requests.Single().ShouldBe("/api/v1/home");
     }
     [Fact]
     public async Task Finished_cup_displays_final_results_and_pending_best_player_without_redundant_sections()

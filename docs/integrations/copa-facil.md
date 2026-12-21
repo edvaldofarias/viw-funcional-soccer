@@ -27,6 +27,7 @@ Contagens representam o instante da consulta, não limites, asserções permanen
 | --- | --- |
 | Chave de cada objeto | ID externo textual, exato e sensível a maiúsculas; nunca chave baseada no nome |
 | `info.info.title` | Nome recebido da edição; nome/slug oficial podem ser administrados |
+| `info.st` | Status do campeonato: `2` em andamento, `3` pausado, `4` cancelado, `5` encerrado. Não confundir com `matchs.*.st`. |
 | `info.d_i`, `info.d_f` | Datas brutas da edição; validar significado antes de usá-las como calendário oficial |
 | `info.url`, `info.url_c` | Referências de mídia; guardar origem, não presumir URL permanente |
 | `teams.*.name` | `TeamEntry.Name` |
@@ -58,7 +59,9 @@ Contagens representam o instante da consulta, não limites, asserções permanen
 
 O cliente público do Copa Fácil ordena o resultado pelas equipes com `teams.*.col` informado. Esse valor é uma **ordem**, não a posição final mais um: pode conter lacunas. A verificação da Copa do Nordeste 2023/1 encontrou ordens `0, 3, 4, 5, 6, 7, 8, 9`, exibidas como posições de 1 a 8; a final continua 2 × 2, sem pênaltis informados. Não usar os agregados da última fase para deduzir o campeão.
 
-O Worker persiste essa ordem em coluna própria, validada como não negativa. `copafacil-v10` reprocessa os recursos mesmo com hashes inalterados. Nas edições arquivadas, a leitura prioriza a ordem oficial e normaliza as posições somente entre as equipes explicitamente ordenadas. Ordens iguais preservam empate; campo ausente não vira zero nem título. Quando apenas o pódio está informado, as outras equipes mantêm as decisões conhecidas e lacunas de colocação; uma posição calculada que conflite com o bloco oficial fica desconhecida. Edições em andamento ignoram essa ordem para a classificação final.
+O Worker persiste essa ordem em coluna própria, validada como não negativa. Nas edições arquivadas, a leitura prioriza a ordem oficial e normaliza as posições somente entre as equipes explicitamente ordenadas. Ordens iguais preservam empate; campo ausente não vira zero nem título. Quando apenas o pódio está informado, as outras equipes mantêm as decisões conhecidas e lacunas de colocação; uma posição calculada que conflite com o bloco oficial fica desconhecida. Edições em andamento ignoram essa ordem para a classificação final.
+
+Na versão `copafacil-v11`, o Worker reprocessa os checkpoints anteriores mesmo com hashes inalterados. O cliente público do Copa Fácil (18/12/2026, `main.dart.js?v=1797022169658`) mapeia `info.st` para `tournamentStatus`, com `5 = FINISHED`. Apenas esse valor promove uma edição `Active` a `Archived`, na transação dos dados principais. O fim da última partida, a data prevista e a publicação de `teams.*.col` não encerram sozinhos o campeonato. Em particular, a La Liga 2026/2 apresentou final encerrada e pódio com `info.st = 2`. Estado ausente ou diferente de 5 não reabre uma edição. A sincronização continua após o encerramento manual ou automático, inclusive para correções da ordem oficial.
 
 Isso corrige pódio, classificação geral, detalhes do jogador na edição e conquistas da Wiki pela mesma consulta compartilhada, sem fabricar placar dos pênaltis, modificar gols ou gravar vencedores fixos por nome. Reimportações acompanham correções do campo na origem; não representam confirmações manuais.
 

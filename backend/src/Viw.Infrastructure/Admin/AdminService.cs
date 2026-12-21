@@ -12,6 +12,11 @@ namespace Viw.Infrastructure.Admin;
 public sealed partial class AdminService(ViwDbContext db) : IAdminService
 {
     private const int Size = 30;
+    public Task<Dictionary<string, string>> PlayerNamesAsync(string[] slugs, CancellationToken ct) =>
+        db.PlayerRecords.Where(p => slugs.Contains(p.Slug))
+            .Select(p => new { p.Slug, p.DisplayName })
+            .ToDictionaryAsync(p => p.Slug, p => p.DisplayName, StringComparer.OrdinalIgnoreCase, ct);
+
     private static string Version(Entity entity) => Convert.ToBase64String(entity.RowVersion);
     private static void CheckVersion(Entity entity, string? expected)
     {

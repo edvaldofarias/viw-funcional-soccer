@@ -4,7 +4,7 @@
         <h1>{{titles[section()]}}</h1>
     </div><span class="badge">{{api.session()?.roles?.join(' · ')}}</span>
 </header>
-<p class="error" role="alert">{{error()}}</p>
+@if(!person && editingId!=='new'){<p class="error" role="alert">{{error()}}</p>}
 <p class="success" role="status">{{notice()}}</p>
 @if(section()==='identities'||section()==='awards'||section()==='assignments'){
 <label class="edition-select">Campeonato<select class="form-select" [(ngModel)]="editionId"
@@ -32,15 +32,20 @@
         <tbody>@for(p of people();track p.id){<tr>
                 <td [attr.data-order]="p.name" [attr.data-search]="p.name"><div class="person-with-photo">@if(section()==='players'){<viw-player-photo [playerId]="p.id" [name]="p.name" />}<span>{{p.name}}</span></div></td>
                 <td>{{p.slug}}</td>
-                <td><button class="btn btn-link quiet" [disabled]="busy()" (click)="editPerson(p)">Editar</button></td>
+                <td><button class="btn btn-link quiet" aria-haspopup="dialog" [disabled]="busy()" (click)="editPerson(p)">Editar</button></td>
             </tr>}</tbody>
     </table>
 </div>
 @if(person||editingId==='new'){
-<section class="panel editor">
-    <div class="person-with-photo identity-photo">@if(person&&section()==='players'){<viw-player-photo [playerId]="person.id" [name]="person.name" />}<h2>{{person?'Editar cadastro':'Novo técnico'}}</h2></div>
+<dialog viwModal class="person-editor" aria-labelledby="person-title"
+        (keydown.escape)="dismissEditor($event)" (cancel)="dismissEditor($event)">
+    <div class="person-with-photo identity-photo">
+        @if(person&&section()==='players'){<viw-player-photo [playerId]="person.id" [name]="person.name" />}
+        <div><p class="eyebrow">{{titles[section()]}}</p><h2 id="person-title">{{person?'Editar cadastro':'Novo técnico'}}</h2></div>
+        <button type="button" class="icon ms-auto fs-4" aria-label="Fechar" [disabled]="busy()" (click)="clear()">×</button>
+    </div>
     <form #personEdit="ngForm" (ngSubmit)="person?savePerson():createCoach()">
-        <div class="form-grid"><label>Nome oficial<input class="form-control" name="personName"
+        <div class="form-grid"><label>Nome oficial<input autofocus class="form-control" name="personName"
                     [(ngModel)]="personForm.name" required minlength="2" maxlength="100"></label><label>Slug da
                 página<input class="form-control" name="personSlug" [(ngModel)]="personForm.slug" required
                     maxlength="100" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label></div>
@@ -48,10 +53,13 @@
             por identidade continuam resolvendo o perfil.</p><label>Motivo<textarea class="form-control"
                 name="personReason" [(ngModel)]="personForm.reason" required minlength="5"
                 maxlength="200"></textarea></label>
-        <div class="actions"><button [disabled]="busy()||personEdit.invalid">Salvar alteração</button><button
-                type="button" class="btn btn-outline-primary secondary" (click)="clear()">Cancelar</button></div>
+        <p class="error" role="alert">{{error()}}</p>
+        <div class="actions"><button [disabled]="busy()||personEdit.invalid">
+                @if(busy()){<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Salvando…}
+                @else{ {{person?'Salvar alteração':'Cadastrar técnico'}} }
+            </button><button type="button" class="btn btn-outline-primary secondary" [disabled]="busy()" (click)="clear()">Cancelar</button></div>
     </form>
-</section>}
+</dialog>}
 }
 @if(section()==='identities'){
 <p class="intro">Escolha um cadastro de campeonato e atribua-o à identidade correta. Os registros originais não são

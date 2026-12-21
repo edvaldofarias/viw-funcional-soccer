@@ -39,11 +39,16 @@ public sealed class WikiController(ViwApiClient api, SeoService seo) : PortalCon
         if (slug != player.Player.Slug) return RedirectPermanent(PortalRoutes.Player(player.Player.Slug));
         var historyTask = ViwApiClient.CollectTableAsync(p => api.HistoryAsync(slug, p, ct));
         var connectionsTask = api.PlayerConnectionsAsync(slug, ct);
-        await Task.WhenAll(historyTask, connectionsTask);
+        var editionsTask = ViwApiClient.CollectAsync(p => api.EditionsAsync(p, null, ct, 100));
+        await Task.WhenAll(historyTask, connectionsTask, editionsTask);
         var history = await historyTask;
+        var latest = (await editionsTask).FirstOrDefault(x => x.Status == "Archived");
+        var currentPodium = history.Items
+            .Where(x => x.Edition.Id == latest?.Id && x.FinalPosition is >= 1 and <= 3)
+            .MinBy(x => x.FinalPosition);
         var connections = ViwApiClient.Required(await connectionsTask);
         var pager = new Pager(PortalRoutes.Player(player.Player.Slug), page, 20, history.TotalCount);
         if (page > pager.Pages) return Missing();
-        return Page("Player", new WikiPlayerPage(player, history, connections, pager), $"{player.Player.Name} · Wiki VIW", $"A trajetória de {player.Player.Name} na VIW: equipes, participações e estatísticas registradas entre as copas.", pager.Url(page), entityType: "ProfilePage");
+        return Page("Player", new WikiPlayerPage(player, history, connections, pager, currentPodium), $"{player.Player.Name} · Wiki VIW", $"A trajetória de {player.Player.Name} na VIW: equipes, participações e estatísticas registradas entre as copas.", pager.Url(page), entityType: "ProfilePage");
     }
 }

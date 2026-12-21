@@ -8,6 +8,18 @@ namespace Viw.Mvc.Services;
 public sealed class ViwApiClient(HttpClient http)
 {
     private const int CardPageSize = 24;
+    public Task<HomeContent?> HomeAsync(CancellationToken ct) => ReadAsync<HomeContent>("api/v1/home", ct);
+    public async Task<byte[]?> HomePhotoAsync(Guid id, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"api/v1/home/photos/{id}");
+        request.Headers.Accept.ParseAdd("image/jpeg");
+        using var response = await http.SendAsync(request, ct);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
+        if (!string.Equals(response.Content.Headers.ContentType?.MediaType, "image/jpeg", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Formato de foto inválido.");
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
     private static string PathFor(string slug) => "api/v1/championships/" + Uri.EscapeDataString(slug);
     private async Task<T?> ReadAsync<T>(string path, CancellationToken ct) where T : class
     {
@@ -46,6 +58,8 @@ public sealed class ViwApiClient(HttpClient http)
     public Task<PlayerDetailResponse?> PlayerAsync(string slug, CancellationToken ct) => ReadAsync<PlayerDetailResponse>("api/v1/players/" + Uri.EscapeDataString(slug), ct);
     public Task<PlayerConnectionsResponse?> PlayerConnectionsAsync(string slug, CancellationToken ct) =>
         ReadAsync<PlayerConnectionsResponse>("api/v1/players/" + Uri.EscapeDataString(slug) + "/connections", ct);
+    public Task<PageResponse<PlayerPodiumRankingResponse>?> PlayerPodiumsAsync(int page, Guid? edition, CancellationToken ct) =>
+        PageAsync<PlayerPodiumRankingResponse>("api/v1/players/rankings/podium", page, ct, new() { ["editionId"] = edition?.ToString("D") }, 100);
     public Task<PageResponse<PlayerResultsRankingResponse>?> PlayerResultsAsync(int page, Guid? edition, CancellationToken ct) =>
         PageAsync<PlayerResultsRankingResponse>("api/v1/players/results", page, ct, new() { ["editionId"] = edition?.ToString("D") }, 100);
     public Task<PageResponse<GoalkeeperRankingResponse>?> GoalkeepersAsync(int page, Guid? edition, CancellationToken ct) =>

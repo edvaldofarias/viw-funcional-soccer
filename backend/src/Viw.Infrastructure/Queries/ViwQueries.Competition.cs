@@ -12,6 +12,11 @@ public sealed partial class ViwQueries
     public async Task<CompetitionViewResponse?> CompetitionViewAsync(string slug,CancellationToken ct)
     {
         var edition=await FindEdition(slug,ct);if(edition==null)return null;
+        return await CompetitionViewAsync(edition,edition.Status==EditionStatus.Archived,ct);
+    }
+
+    internal async Task<CompetitionViewResponse> CompetitionViewAsync(ChampionshipEdition edition,bool useOfficialOrder,CancellationToken ct)
+    {
         var phases=await db.CompetitionPhaseRecords.AsNoTracking().Where(x=>x.EditionId==edition.Id).OrderBy(x=>x.SortOrder).ThenBy(x=>x.Id).ToArrayAsync(ct);
         var groups=await db.CompetitionGroupRecords.AsNoTracking().Where(x=>x.EditionId==edition.Id).OrderBy(x=>x.SortOrder).ThenBy(x=>x.Id).ToArrayAsync(ct);
         var memberships=await db.CompetitionGroupTeamRecords.AsNoTracking().Where(x=>x.EditionId==edition.Id).ToArrayAsync(ct);
@@ -40,7 +45,7 @@ public sealed partial class ViwQueries
             }).ToArray();
             sections.Add(new(new PhaseResponse(phase.Id,phase.Name,phase.SortOrder),matches,standings,groupTables));
         }
-        var resultOrder=edition.Status==EditionStatus.Archived
+        var resultOrder=useOfficialOrder
             ?teams.Where(x=>x.SourceResultOrder!=null).ToDictionary(x=>x.Id,x=>x.SourceResultOrder!.Value)
             :null;
         var ranked=CompetitionCampaign.Rank(sections,teams.Select(TeamDto).ToArray(),resultOrder);
@@ -62,6 +67,10 @@ public sealed partial class ViwQueries
 /// <summary>Campanha de resultados válidos; não atribui regras de pontos.</summary>
 public static class CompetitionCampaign
 {
+    internal static bool IsFinal(string? title) =>
+        string.Equals(title?.Trim(),"Final",StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(title?.Trim(),"Grande Final",StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Prioriza o resultado oficial; sem ele, usa avanço na copa, decisões e campanha acumulada.</summary>
     public static IReadOnlyList<StandingRow> Rank(IReadOnlyList<PhaseTableResponse> phases,IReadOnlyList<TeamResponse> teams,
         IReadOnlyDictionary<Guid,int>? officialOrder=null)
@@ -73,7 +82,7 @@ public static class CompetitionCampaign
         // quando ela contém uma única partida, evitando chamar todos de final.
         int? Start(string? title) {
             var text=title?.Trim()??"";
-            if(text.Equals("Final",StringComparison.OrdinalIgnoreCase)||text.Equals("Grande Final",StringComparison.OrdinalIgnoreCase))return 1;
+            if(IsFinal(text))return 1;
             if(text.Contains("terceiro lugar",StringComparison.OrdinalIgnoreCase))return 3;
             var match=System.Text.RegularExpressions.Regex.Match(text,@"^(?:disputa\s+(?:de|do)\s+)?(\d{1,2})\s*[º°ª]\s*(?:lugar|e\s*\d{1,2}\s*[º°ª]|$)",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             return match.Success&&int.TryParse(match.Groups[1].Value,out var n)&&n>=3&&n%2==1?n:null;

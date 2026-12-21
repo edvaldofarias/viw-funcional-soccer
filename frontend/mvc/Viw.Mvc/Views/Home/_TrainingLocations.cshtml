@@ -1,0 +1,96 @@
+@model HomePage
+@{
+    var locations = Model["locations"];
+    var units = Model.Content.Units;
+    var columns = Math.Min(3, units.Length);
+    var rows = (units.Length + columns - 1) / columns;
+    var height = Math.Max(340, rows * 100);
+    var pins = new List<(int X, int Y)>();
+    for (var i = 0; i < units.Length; i++) {
+        var row = i / columns;
+        var column = row % 2 == 0 ? i % columns : columns - 1 - i % columns;
+        pins.Add(((2 * column + 1) * 260 / columns, height - (2 * row + 1) * height / (2 * rows)));
+    }
+    if (units.Length == 4) {
+        pins = [(60, 266), (190, 154), (344, 166), (454, 55)];
+    }
+    var paths = pins.Zip(pins.Skip(1), (a, b) => $"M{a.X} {a.Y}L{b.X} {b.Y}").ToArray();
+    if (units.Length == 4) {
+        paths = ["M60 266L109 250L89 186L190 154", "M190 154L248 136L266 192L344 166", "M344 166L376 156L354 87L454 55"];
+    }
+}
+<section class="locations" aria-labelledby="unidades-titulo">
+    <div class="shell location-layout">
+        <div class="location-map">
+            <p class="eyebrow">@locations.Label</p>
+            <h2 id="unidades-titulo">@locations.Title</h2>
+            <svg viewBox="0 0 520 @height" aria-hidden="true">
+                <defs>
+                    <pattern id="blocks" width="96" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(-18)">
+                        <rect width="96" height="70" fill="#253845" />
+                        <path d="M0 0H96V70H0ZM40 0V70M40 36H96" fill="none" stroke="#142632" stroke-width="6" />
+                    </pattern>
+                </defs>
+                <rect width="520" height="@height" fill="url(#blocks)" />
+                <path d="M-10 235Q115 185 150 265T345 306T550 210" stroke="#074f6d" stroke-width="24" fill="none" />
+                <path d="M-10 60L140 97L261 6L520 98M380 -15L305 180L340 350M-20 312L535 132" stroke="#415766" stroke-width="10" fill="none" />
+                <path d="M-10 60L140 97L261 6L520 98M380 -15L305 180L340 350M-20 312L535 132" stroke="#8498a4" stroke-dasharray="6 7" fill="none" />
+                <g fill="none" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+                    <path d="@string.Join(" ", paths)" stroke="#101820" />
+                    <g class="unit-progress" stroke="#41caff">
+                        @foreach (var path in paths) {
+                            <path d="@path" />
+                        }
+                    </g>
+                </g>
+                <g class="unit-pins" fill="#101820" stroke="#fff" stroke-width="4">
+                    @for (var i = 0; i < units.Length; i++) {
+                        var (x, y) = pins[i];
+                        var name = units[i].Name;
+                        var label = name.Length <= 16 ? name : $"{i + 1:00}";
+                        var offset = units.Length == 4 && i % 2 == 1 ? -24 : 37;
+                        <g>
+                            <title>@name</title>
+                            <circle cx="@x" cy="@y" r="10" />
+                            <text x="@Math.Clamp(x, 84, 436)" y="@(y + offset)" text-anchor="middle" fill="white" font-size="16" font-weight="700" stroke="#101820" paint-order="stroke">@label</text>
+                        </g>
+                    }
+                </g>
+                <g class="unit-cursor" visibility="hidden">
+                    <circle r="24" fill="#41bbf0" opacity=".35" />
+                    <circle r="12" fill="#00acfb" stroke="#fff" stroke-width="4" />
+                </g>
+            </svg>
+            <small>Rota ilustrativa • Não use para navegação.</small>
+        </div>
+        <ol class="unit-list">
+            @foreach (var unit in units) {
+                var destination = Uri.EscapeDataString($"{unit.Street}, {unit.City} - {unit.State}, {unit.PostalCode}, Brasil");
+                <li>
+                    @if (unit.PhotoId is Guid id) {
+                        <img class="unit-photo" src="@Url.Action("Photo", "Home", new { id })" width="480" height="180" loading="lazy" alt="@unit.Name" />
+                    } else {
+                        <img class="unit-photo" src="~/images/quadra.svg" asp-append-version="true" width="480" height="180" loading="lazy" alt="Ilustração de uma quadra de futebol" />
+                    }
+                    <span>@unit.City</span>
+                    <h3>@unit.Name</h3>
+                    <address>@unit.Street<br />@unit.City - @unit.State, @unit.PostalCode</address>
+                    <a href="https://www.google.com/maps/dir/?api=1&amp;destination=@destination" target="_blank" rel="noopener noreferrer" aria-label="Como chegar: @unit.Name no Google Maps">Como chegar ↗</a>
+                    <dl class="unit-schedule">
+                        @foreach (var line in unit.Schedule.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)) {
+                            var parts = line.Split(':', 2, StringSplitOptions.TrimEntries);
+                            <div>
+                                <dt>@parts[0]</dt>
+                                <dd>
+                                    @foreach (var slot in (parts.Length == 2 ? parts[1] : "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)) {
+                                        <span>@slot</span>
+                                    }
+                                </dd>
+                            </div>
+                        }
+                    </dl>
+                </li>
+            }
+        </ol>
+    </div>
+</section>

@@ -5,6 +5,7 @@ namespace Viw.Infrastructure.Imports.Dtos;
 
 public sealed class CopaFacilInfoDto
 {
+    [JsonPropertyName("st")] public long? TournamentStatus { get; init; }
     [JsonPropertyName("url")] public string? ImageUrl { get; init; }
     [JsonPropertyName("url_c")] public string? CoverUrl { get; init; }
 }

@@ -6,6 +6,31 @@
 
 O Admin é servido pela Web API em `/admin/`, na mesma origem de `/api/admin`. Pode usar um domínio como `admin.viwfuncionalsoccer.com.br` apontando para a API; o portal MVC público pode continuar em outro host. Não habilitar CORS com credenciais para origens genéricas. Em desenvolvimento, o proxy Angular encaminha `/api` para a API local.
 
+## Aparência
+
+O layout usa o CSS do AdminLTE 4 (já inclui Bootstrap 5) e Bootstrap Icons via `@ng-icons`, sem CDN. O Angular controla o menu e as preferências sem carregar o JavaScript do AdminLTE. No primeiro acesso, o tema segue a preferência de cor do sistema. Na barra superior, use o sol ou a lua para alternar entre claro e escuro. Em **Aparência**, escolha também a cor de destaque e o formato dos botões. Ações de exclusão de identidade mantêm a cor de alerta. As preferências são locais ao navegador e à origem (`localStorage`, prefixo `viw.admin.`), não à conta. O menu começa recolhido em telas de até 960 px.
+
+O indicador global cobre a tela inteira durante a navegação e as requisições do `HttpClient`, incluindo consultas simultâneas. O anel ao redor do logo fica estático quando o sistema solicita movimento reduzido. Em **Jogadores** e **Técnicos**, o formulário abre em uma janela centralizada. Durante o salvamento, o botão indica o progresso e o fechamento fica bloqueado. Em caso de erro, a janela mantém os dados digitados.
+
+## Publicar a Home
+
+Em **Administração → Home** (`/admin/home`), somente `Administrator` pode editar a página inicial. **Home ativa** controla a página inteira. Abra cada seção para editar o conteúdo e marque **Exibir seção** para ativá-la. A ordem das seções é fixa. As setas alteram a ordem dos cartões de Treinos e Explore (até 20 por seção), das unidades e dos professores (até 50 de cada). As três assinaturas da abertura e o destaque de Sobre a VIW têm quantidade fixa.
+
+- **Unidades:** informe todos os dados do endereço e os horários, uma linha por dia. Exemplo: `Terça: 19h às 20h, 20h às 21h`.
+- **Professores:** selecione técnicos existentes, sem repetir, ou use **Cadastrar novo professor** mesmo com a lista vazia. Confira o endereço sugerido a partir do nome. **Cadastrar e adicionar** grava o técnico imediatamente e seleciona-o na lista em edição. **Salvar Home** publica o vínculo, a função, a biografia e a foto. Remover o professor da Home não apaga o técnico. Os professores ilustrativos aparecem apenas antes da primeira publicação. Salvar a lista vazia oculta a seção.
+- **Fotos:** selecione um arquivo local, ajuste zoom e posição X/Y e clique em **Aplicar foto**. O navegador gera um JPEG de até 300.000 bytes (unidade: 960 × 360; professor: 480 × 480). Cancelar o recorte preserva a foto anterior. Remover foto limpa a referência e o conteúdo. Só **Salvar Home** envia as alterações.
+- **Explore:** use caminhos locais iniciados por `/` (não `//`) ou endereços HTTPS. Informe o Instagram sem `@`. Para WhatsApp, use 8 a 15 dígitos com DDI, sem zero inicial. Para preservar o link anterior, deixe número e mensagem vazios.
+
+O editor carrega `GET /api/admin/home` e os técnicos de `/api/admin/coaches`. **Salvar Home** envia a página inteira por `PUT /api/admin/home`, com versão e CSRF. A resposta atualiza a versão e as referências das fotos (`GET /api/admin/home/photos/{id}`). Se ultrapassar 16 MB, aplique e salve as fotos em etapas. Em conflito de versão, copie as edições pendentes antes de recarregar e reaplicá-las. Não há salvamento automático.
+
+## Encerrar um campeonato
+
+Em **Administração → Campeonatos**, o perfil `Administrator` seleciona uma edição e confere o campeão previsto e a quantidade de partidas encerradas e pendentes. **Forçar encerramento** exige confirmação e motivo de 5 a 200 caracteres. Não há escolha livre do campeão. A prévia usa a mesma classificação do portal para edições encerradas: ordem oficial antes da decisão por placar ou pênaltis. Sem ordem oficial, a campanha acumulada de várias fases não basta. Partidas pendentes, ausência de jogos encerrados ou de campeão único impedem a ação.
+
+`GET /api/admin/championships/{id}/closure` fornece a prévia. O `POST` na mesma rota exige CSRF, versão e identificação do campeão exibido. A API recalcula o resultado em transação serializável e grava `ChampionshipEdition.Status = Archived` e a auditoria em `AuditEntry`. Em conflito, atualize a prévia. Não há migration, alteração de placar ou escrita no Copa Fácil. O encerramento também habilita as regras existentes para pódios, artilharia e cartões de edições arquivadas.
+
+O Worker importa o encerramento oficial no próximo ciclo habilitado, sem reabrir a edição local. A equipe campeã continua derivada dos resultados, não da auditoria. Consulte o [contrato do Copa Fácil](../integrations/copa-facil.md).
+
 ## Banco e primeiro acesso
 
 Não há migrations automáticas no startup e não há cadastro público. Faça backup e aplique os dois conjuntos de migrations de maneira controlada. `ViwDbContext` contém os dados esportivos e as categorias oficiais; `AdminIdentityDbContext` contém contas, perfis e eventos no schema `admin`, com histórico próprio `admin.__AdminMigrationsHistory`.
@@ -32,7 +57,7 @@ O comando encerra após criar a conta e recusa executar se qualquer conta já ex
 
 ## Permissões e sessão
 
-- **Administrator:** cadastros esportivos, auditoria, criação de contas e bloqueio/liberação de acessos.
+- **Administrator:** publicação da Home, cadastros esportivos, auditoria, criação de contas e bloqueio/liberação de acessos.
 - **Editor:** jogadores, vínculos de identidade, técnicos, designações, prêmios, seleções e leitura da auditoria esportiva. Não gerencia contas.
 - Cookie de sessão HttpOnly, SameSite Strict, HTTPS obrigatório em produção e duração máxima de oito horas. Senhas são hashes do ASP.NET Core Identity, sem armazenamento no Angular.
 - Login limitado por endereço remoto e bloqueio temporário da conta após cinco falhas. A chave do monitoramento do Worker **não** autentica o Admin.
@@ -43,6 +68,14 @@ O comando encerra após criar a conta e recusa executar se qualquer conta já ex
 ## Gestão esportiva
 
 **Jogadores:** pesquisa, nome e slug oficiais. Os nomes originais ficam na fonte. Slugs precisam ser únicos. O contrato também aceita foto oficial como referência a asset público já cadastrado; a tela preserva a imagem atual. Upload de novas fotos e entrega pública do storage continuam na etapa de mídia.
+
+**Visitas** (`/admin/visits`): apenas Administrator. Aplique a migration administrativa `AddVisits`. Para coletar páginas do portal, defina `VIW_VISITS_KEY` no `.env` com pelo menos 32 caracteres aleatórios, compartilhados somente por MVC e Web API. Recrie os dois serviços. Não publique `/internal/visits` no túnel. Sem a chave, o MVC não envia visitas e a API recusa a ingestão. A coleta do Admin usa a sessão autenticada e CSRF.
+
+O ranking **Jogadores na Wiki** agrupa por slug e exibe o nome atual do jogador ou “Perfil indisponível” se não houver correspondência. Os três rankings mostram as contagens inteiras alinhadas à direita, sem quebra de linha.
+
+O relatório agrupa visualizações por dia de Brasília e sessões de navegador (cookie aleatório HttpOnly `Viw.Visit`, renovado por 30 minutos). Ativas = sessões com visualização ou login aceito em cinco minutos. Não são pessoas únicas nem conexões abertas. Os horários de entrada e última atividade são do período selecionado; só a grade é limitada aos 500 eventos mais recentes. Login recusado refere-se à tentativa avaliada pelo Identity, não a requisições barradas antes dele. A conta é exibida apenas em eventos autenticados. País e cidade dependem dos cabeçalhos da borda e não comprovam identidade.
+
+`admin.Visits` guarda `Id` (bigint identity, PK), `AtUtc` (datetime2 UTC, indexado), `Visitor` (uniqueidentifier aleatório), `UserId` (uniqueidentifier opcional, FK indexada para `admin.AspNetUsers`, 1:N, SET NULL), `Event` (nvarchar 24), `Path` (nvarchar 400, sem query), `Device` (nvarchar 64) e `Location` (nvarchar 100, opcional). Não armazena IP nem agente bruto. Limpeza no início da API e a cada hora para eventos com mais de 30 dias. A tabela não substitui auditoria nem inclui logs antigos. Revise o aviso de privacidade e a base legal antes de ativar em produção.
 
 **Unir jogadores:** escolha um cadastro, filtrando por copa. O assistente percorre as demais copas: escolha um jogador ou nenhum em cada etapa. Nomes diferentes podem ser pesquisados. Revise os cadastros e escolha o nome final; não é necessário motivo. Um único cadastro também pode criar a pessoa. Para editar, abra qualquer cadastro já vinculado; adicione ou remova cadastros e salve. Excluir a pessoa libera os cadastros e remove sua Wiki, preservando fotos, estatísticas e prêmios das copas. A auditoria registra automaticamente autor, instante e estado anterior.
 
@@ -103,7 +136,7 @@ Cada SourcePlayer pertence a no máximo um Player ativo. Cada Player aceita no m
 A busca de destinatários de prêmios usa GET /api/admin/sources?editionId=...; não exige Player. Identidades usam POST/PUT/DELETE /api/admin/identities, com versão para alterações e exclusões. Posições usam PUT /api/admin/sources/{id}/position. Os contratos estão documentados no OpenAPI.
 
 ### Filtros da união de jogadores
-A busca inicial permite filtrar por copa, equipe, nome opcional e somente cadastros ainda sem Player ativo. Em cada etapa da união, o filtro de equipe corresponde à copa atual e é limpo ao mudar de copa. Para buscar pelo time sem lembrar o nome, deixe a busca por nome vazia. Os filtros são aplicados antes da paginação.
+Em **Unir jogadores**, a opção **Ainda sem Player** começa ativada. Desative-a para incluir também os cadastros com Player ativo. A lista é atualizada automaticamente, mantendo os filtros de copa, equipe e nome. Em cada etapa da união, o filtro de equipe corresponde à copa atual e é limpo ao mudar de copa. Para buscar pelo time sem lembrar o nome, deixe a busca por nome vazia. Os filtros são aplicados antes da paginação.
 
 A busca por nome considera qualquer parte significativa do nome composto, apelidos e iniciais: “Edvaldo Farias” também encontra “Edvaldo”, “Farias” e “E. Santana”. Os mesmos critérios são usados na busca dos jogadores principais e na Wiki; vínculos encerrados não fornecem apelidos para a identidade. Resultados não são confirmações nem disparam uniões automáticas.
 

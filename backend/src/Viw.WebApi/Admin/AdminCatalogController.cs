@@ -12,6 +12,13 @@ namespace Viw.WebApi.Admin;
 public sealed class AdminCatalogController(IAdminService service) : ControllerBase
 {
     private string Actor=>User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+    /// <summary>Consulta o resultado previsto e eventuais impedimentos para encerrar a edição.</summary>
+    [Authorize(Policy=AdminSetup.OwnerPolicy), HttpGet("championships/{id:guid}/closure")]
+    public async Task<IActionResult> Closure(Guid id,CancellationToken ct)=>Ok(await service.EditionClosureAsync(id,ct));
+    /// <summary>Encerra a edição localmente após conferir a versão, o campeão e o motivo.</summary>
+    [Authorize(Policy=AdminSetup.OwnerPolicy), HttpPost("championships/{id:guid}/closure")]
+    public async Task<IActionResult> Close(Guid id,CloseEditionCommand command,CancellationToken ct)=>
+        Ok(await service.CloseEditionAsync(id,command,Actor,ct));
     /// <summary>Busca jogadores canônicos paginados. editionId opcional restringe aos cadastros com vínculo ativo no campeonato; omitido permite busca global.</summary>
     [HttpGet("players")] public async Task<IActionResult> Players([StringLength(100)] string? search,[Range(1,100000)] int page=1,CancellationToken ct=default,Guid? editionId=null)=>Ok(await service.PeopleAsync(false,search,page,ct,editionId));
     /// <summary>Busca técnicos canônicos paginados.</summary>

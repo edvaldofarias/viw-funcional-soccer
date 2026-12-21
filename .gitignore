@@ -8,6 +8,7 @@
 .env
 .env.*
 !.env.example
+/compose.override.yaml
 **/node_modules/
 **/TestResults/
 artifacts/

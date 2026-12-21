@@ -23,6 +23,16 @@ public sealed class PlayersController(IViwQueries queries) : ReadControllerBase
     public async Task<ActionResult<PageResponse<PlayerResponse>>> List([FromQuery] PlayerRequest request, CancellationToken ct) =>
         Ok(await queries.PlayersAsync(request, ct));
 
+    /// <summary>Lista jogadores por títulos, vice-campeonatos e terceiros lugares, nessa ordem.</summary>
+    /// <remarks>Somente edições encerradas. Vale a melhor colocação por jogador em cada edição. Cadastros sem vínculo não são agrupados por nome.</remarks>
+    /// <param name="request">Edição opcional e paginação.</param>
+    /// <param name="ct">Token de cancelamento associado à requisição.</param>
+    /// <returns>Jogadores com pelo menos um pódio e as edições contabilizadas.</returns>
+    [HttpGet("rankings/podium")]
+    [ProducesResponseType<PageResponse<PlayerPodiumRankingResponse>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<PageResponse<PlayerPodiumRankingResponse>>> Podiums([FromQuery] PlayerResultsRequest request, CancellationToken ct) =>
+        Ok(await queries.PlayerPodiumsAsync(request, ct));
+
     /// <summary>Lista resultados, gols e hat-tricks acumulados por jogador.</summary>
     /// <remarks>Base dos rankings de vitórias, derrotas, aproveitamento, gols e hat-tricks. Identidades com vínculo ativo somam todas as edições vinculadas em uma única linha, com o slug da Wiki; cadastros sem vínculo aparecem por edição, com slug vazio, pois nomes iguais não comprovam a mesma pessoa. Contam somente partidas encerradas. Jogos, vitórias, empates e derrotas exigem presença confirmada e ignoram pênaltis de desempate; gols e hat-tricks (três ou mais gols na mesma partida) usam os gols registrados na súmula, mesmo sem presença confirmada. Jogadores sem presença confirmada nem gols não aparecem. A ordenação é por vitórias, jogos e identificador.</remarks>
     /// <param name="request">Edição opcional e paginação.</param>

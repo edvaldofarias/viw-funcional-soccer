@@ -10,9 +10,10 @@ public sealed class HistoricalStatisticsTests
     [InlineData("/estatisticas/goleadas", "Geral", "goleadas")]
     [InlineData("/estatisticas/copas-artilheiros", "Copas", "copas-gols,copas-cartoes,copas-artilheiros")]
     [InlineData("/estatisticas/copas-cartoes", "Copas", "copas-gols,copas-cartoes,copas-artilheiros")]
-    [InlineData("/estatisticas/trios", "Jogadores", "artilheiros,gols,gols-por-jogo,hat-tricks,goleiros-menos-vazados,goleiros-artilheiros,duplas,trios,vitorias,derrotas,aproveitamento,cartoes-jogadores")]
-    [InlineData("/estatisticas/gols-por-jogo", "Jogadores", "artilheiros,gols,gols-por-jogo,hat-tricks,goleiros-menos-vazados,goleiros-artilheiros,duplas,trios,vitorias,derrotas,aproveitamento,cartoes-jogadores")]
-    [InlineData("/estatisticas/goleiros-menos-vazados", "Jogadores", "artilheiros,gols,gols-por-jogo,hat-tricks,goleiros-menos-vazados,goleiros-artilheiros,duplas,trios,vitorias,derrotas,aproveitamento,cartoes-jogadores")]
+    [InlineData("/estatisticas/trios", "Jogadores", PlayerCategories)]
+    [InlineData("/estatisticas/gols-por-jogo", "Jogadores", PlayerCategories)]
+    [InlineData("/estatisticas/goleiros-menos-vazados", "Jogadores", PlayerCategories)]
+    [InlineData("/estatisticas/mais-campeoes", "Jogadores", PlayerCategories)]
     [InlineData("/estatisticas", "Times", "campanhas,ataques,defesas,sem-sofrer,invencibilidade,sem-vitoria,cartoes-equipes")]
     [InlineData("/estatisticas/sem-vitoria", "Times", "campanhas,ataques,defesas,sem-sofrer,invencibilidade,sem-vitoria,cartoes-equipes")]
     public async Task Historical_navigation_switches_groups_and_lists_only_the_active_group_categories(
@@ -33,6 +34,27 @@ public sealed class HistoricalStatisticsTests
         nav.ShouldContain($"aria-current=\"page\" href=\"{path}\"");
         html.IndexOf("historical-switch", StringComparison.Ordinal).ShouldBeLessThan(html.IndexOf("historical-nav", StringComparison.Ordinal));
         html.ShouldNotContain("header-search");
+    }
+
+    private const string PlayerCategories = "artilheiros,mais-campeoes,gols,gols-por-jogo,hat-tricks,goleiros-menos-vazados,goleiros-artilheiros,duplas,trios,vitorias,derrotas,aproveitamento,cartoes-jogadores";
+
+    [Fact]
+    public async Task Medal_table_prioritizes_titles_then_silver_then_bronze_and_shares_tied_positions()
+    {
+        await using var fixture = new PortalFixture();
+        var edition = new EditionResponse(FixtureApi.EditionId, Guid.Empty, FixtureApi.Slug, "Copa", 2026, 2, "Archived", "UTC", null, null);
+        PlayerPodiumRankingResponse Row(string name, int gold, int silver, int bronze) =>
+            new(new(Guid.NewGuid(), name, name, null), new(gold, silver, bronze), [edition]);
+        fixture.Api.PlayerPodiumRows = [Row("ana",0,4,1), Row("bia",1,1,3), Row("caio",1,2,0),
+            Row("dani",1,2,1), Row("eva",2,0,0), Row("fred",1,2,1)];
+        using var client = fixture.CreateClient();
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/mais-campeoes"));
+        var rows = Regex.Matches(html, """<td data-order="(\d+)">\d+º</td>\s*<td [^>]*>\s*<a class="person-link" href="/wiki/jogadores/([^"]+)">""");
+        rows.Select(x => x.Groups[1].Value + ":" + x.Groups[2].Value)
+            .ShouldBe(["1:eva","2:dani","2:fred","4:caio","5:bia","6:ana"]);
+        var filtered = await client.GetStringAsync("/estatisticas/mais-campeoes?busca=ana");
+        filtered.ShouldContain("/wiki/jogadores/ana");
+        filtered.ShouldNotContain("/wiki/jogadores/eva");
     }
 
     [Fact]

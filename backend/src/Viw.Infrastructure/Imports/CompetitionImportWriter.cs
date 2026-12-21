@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Viw.Infrastructure.Imports.Dtos;
 using Viw.Domain.Competition;
+using Viw.Domain.Competition.Enum;
 using Viw.Infrastructure.Persistence;
 
 namespace Viw.Infrastructure.Imports;
@@ -10,12 +11,15 @@ public sealed partial class CompetitionImportWriter(ViwDbContext db)
 {
     private static int? PenaltyScore(long? value) => value is >= 0 and <= int.MaxValue ? (int)value.Value : null;
 
-    public const string MapperVersion = "copafacil-v10";
+    public const string MapperVersion = "copafacil-v11";
+    private const long FinishedTournament = 5;
 
     public async Task WriteCoreAsync(Guid editionId, CopaFacilCoreDto core, CancellationToken ct, Viw.Application.Imports.EditionDefinition? definition = null)
     {
         CopaFacilValidation.Core(core);
         var edition = await db.ChampionshipEditionRecords.SingleAsync(x => x.Id == editionId, ct);
+        if (edition.Status == EditionStatus.Active && core.Info.TournamentStatus == FinishedTournament)
+            edition.Status = EditionStatus.Archived;
         edition.SourceImageUrl = CopaFacilValidation.BoundedText(core.Info.ImageUrl, 2048);
         edition.SourceCoverUrl = CopaFacilValidation.BoundedText(core.Info.CoverUrl, 2048);
         var teams = await db.TeamEntryRecords.Where(x => x.EditionId == editionId && x.Provider == ChampionshipCatalog.Provider).ToDictionaryAsync(x => x.ExternalId, StringComparer.Ordinal, ct);

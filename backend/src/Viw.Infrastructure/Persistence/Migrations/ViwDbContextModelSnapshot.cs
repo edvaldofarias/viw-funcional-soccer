@@ -18,7 +18,7 @@ namespace Viw.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("viw")
-                .HasAnnotation("ProductVersion", "10.0.9")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -1542,6 +1542,91 @@ namespace Viw.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Viw.Infrastructure.Persistence.HomeInstructor", b =>
+                {
+                    b.Property<Guid>("CoachId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Bio")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .IsUnicode(true)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid?>("PhotoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("PublicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .IsUnicode(true)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("CoachId");
+
+                    b.HasIndex("PhotoId");
+
+                    b.HasIndex("PublicationId");
+
+                    b.ToTable("HomeInstructor", "viw");
+                });
+
+            modelBuilder.Entity("Viw.Infrastructure.Persistence.HomePhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Jpeg")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<bool>("Visible")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("HomePhoto", "viw");
+                });
+
+            modelBuilder.Entity("Viw.Infrastructure.Persistence.HomePublication", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContentJson")
+                        .IsRequired()
+                        .IsUnicode(true)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<byte>("Slot")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Slot")
+                        .IsUnique();
+
+                    b.ToTable("HomePublication", "viw", t =>
+                        {
+                            t.HasCheckConstraint("CK_HomePublication_Content", "[Slot] = 1 AND ISJSON([ContentJson]) = 1");
+                        });
+                });
+
             modelBuilder.Entity("Viw.Domain.Competition.AwardGrant", b =>
                 {
                     b.HasOne("Viw.Domain.Competition.AwardDefinition", null)
@@ -1929,6 +2014,33 @@ namespace Viw.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("SourceImageAssetId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Viw.Infrastructure.Persistence.HomeInstructor", b =>
+                {
+                    b.HasOne("Viw.Domain.Competition.Coach", "Coach")
+                        .WithMany()
+                        .HasForeignKey("CoachId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Viw.Infrastructure.Persistence.HomePhoto", null)
+                        .WithMany()
+                        .HasForeignKey("PhotoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Viw.Infrastructure.Persistence.HomePublication", null)
+                        .WithMany("Teachers")
+                        .HasForeignKey("PublicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Coach");
+                });
+
+            modelBuilder.Entity("Viw.Infrastructure.Persistence.HomePublication", b =>
+                {
+                    b.Navigation("Teachers");
                 });
 #pragma warning restore 612, 618
         }

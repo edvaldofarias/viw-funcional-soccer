@@ -1,9 +1,13 @@
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
-import { App } from './app/app';
-bootstrapApplication(App,{providers:[provideHttpClient(),provideRouter([
+import { App, administratorOnly } from './app/app';
+import { loadingInterceptor } from './app/api';
+bootstrapApplication(App,{providers:[provideHttpClient(withInterceptors([loadingInterceptor])),provideRouter([
  {path:'',pathMatch:'full',redirectTo:'players'},
+ {path:'home',canActivate:[administratorOnly],loadComponent:()=>import('./app/home').then(m=>m.Home)},
+ {path:'visits',loadComponent:()=>import('./app/visits').then(m=>m.Visits)},
+ {path:'championships',loadComponent:()=>import('./app/championships').then(m=>m.Championships)},
  {path:'identities',loadComponent:()=>import('./app/identities').then(m=>m.Identities)}, {path:'positions',loadComponent:()=>import('./app/positions').then(m=>m.Positions)},
  ...['players','awards','coaches','assignments','audit','accounts','password'].map(section=>({path:section,loadComponent:()=>import('./app/workspace').then(m=>m.Workspace),data:{section}})),
  {path:'**',redirectTo:'players'}

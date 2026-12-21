@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 180">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#979da2"/><stop offset="1" stop-color="#e2e5e7"/>
+    </linearGradient>
+    <pattern id="net" width="6" height="6" patternUnits="userSpaceOnUse">
+      <path d="M0 6V0H6" fill="none" stroke="#fff" opacity=".5"/>
+    </pattern>
+  </defs>
+  <rect width="480" height="180" fill="url(#sky)"/>
+  <path fill="#747a7e" d="M0 51h43V34h30v31h42V46h32v23h59V52h42v11h56V37h62v24h27V49h56v10h31v42H0Z"/>
+  <path stroke="#555b5e" stroke-width="3" d="M64 88V25M416 88V25"/>
+  <path stroke="#fff" stroke-width="10" stroke-dasharray="5 2" d="M47 20h34M399 20h34"/>
+  <rect y="86" width="480" height="94" fill="#60666a"/>
+  <path fill="#ffffff14" d="M0 180 131 86h44L94 180zm177 0 41-94h44l41 94zm209 0-81-94h44l131 94z"/>
+  <g fill="none" stroke="#e6e9ea" stroke-width="2">
+    <path d="M0 96H480M118 96 70 123h340l-48-27M184 96l-9 11h130l-9-11"/>
+    <path d="M175 123a65 14 0 0 0 130 0"/>
+    <path d="M194 96V60h92v36l-9-9V66h-74v21l-9 9" fill="url(#net)"/>
+  </g>
+  <circle cx="240" cy="117" r="2" fill="white"/>
+</svg>

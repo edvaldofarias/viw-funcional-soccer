@@ -6,7 +6,9 @@ import { Subscription } from 'rxjs';
 import { PlayerPhoto } from './player-photo';
 import { ViwDataTable } from './data-table';
 import { Api, message, Page, Person, Source, Definition, Edition, Award, Assignment, Audit, Account, Choice } from './api';
-@Component({ selector: 'viw-workspace', standalone: true, imports: [FormsModule, DatePipe, JsonPipe, PlayerPhoto, ViwDataTable], providers: [{ provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: '-0300' } }], templateUrl: './workspace.html' })
+import { ViwModal } from './modal';
+
+@Component({ selector: 'viw-workspace', standalone: true, imports: [FormsModule, DatePipe, JsonPipe, PlayerPhoto, ViwDataTable, ViwModal], providers: [{ provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: '-0300' } }], templateUrl: './workspace.html' })
 export class Workspace implements OnInit, OnDestroy {
     readonly timestamp = Date.parse;
     api = inject(Api); route = inject(ActivatedRoute); private subscription?: Subscription; private generation = 0; private targetGeneration = 0;
@@ -53,6 +55,10 @@ export class Workspace implements OnInit, OnDestroy {
     }
     async run(action: () => Promise<unknown>, success: string) { if (this.busy()) return; this.busy.set(true); this.error.set(''); this.notice.set(''); try { await action(); this.clear(); await this.load(); this.notice.set(success); } catch (e) { this.error.set(message(e)); } finally { this.busy.set(false); } }
     editPerson(p: Person) { this.clear(); this.person = p; this.personForm = { name: p.name, slug: p.slug, reason: '' }; }
+    dismissEditor(event: Event) {
+        event.preventDefault();
+        if (!this.busy()) this.clear();
+    }
     savePerson() { if (!this.person) return; const p = this.person; return this.run(() => this.api.change('PUT', 'admin/' + this.section() + '/' + p.id, { ...this.personForm, imageId: p.imageId, version: p.version }), 'Cadastro atualizado e auditado.'); }
     newCoach() { this.clear(); this.personForm = { name: '', slug: '', reason: '' }; this.editingId = 'new'; }
     createCoach() { return this.run(() => this.api.change('POST', 'admin/coaches', this.personForm), 'Técnico cadastrado.'); }

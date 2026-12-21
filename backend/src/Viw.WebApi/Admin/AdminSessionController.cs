@@ -14,7 +14,7 @@ public sealed record PasswordCommand([Required] string CurrentPassword,[Required
 /// <summary>Sessão segura do painel. Não possui cadastro público.</summary>
 [ApiController,Route("api/admin/session"),AutoValidateAntiforgeryToken,ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
 [Authorize(Policy=AdminSetup.EditorPolicy)]
-public sealed class AdminSessionController(SignInManager<AdminUser> signIn,UserManager<AdminUser> users,IAntiforgery csrf) : ControllerBase
+public sealed class AdminSessionController(SignInManager<AdminUser> signIn,UserManager<AdminUser> users,IAntiforgery csrf, VisitRecorder visits) : ControllerBase
 {
     /// <summary>Obtém um token CSRF para a sessão atual ou pré-login.</summary>
     /// <remarks>Consultar novamente após entrar ou sair. Enviar no cabeçalho X-VIW-CSRF em alterações.</remarks>
@@ -26,11 +26,11 @@ public sealed class AdminSessionController(SignInManager<AdminUser> signIn,UserM
     public async Task<IActionResult> Login(LoginCommand c)
     {
         var user=await users.FindByEmailAsync(c.Email);
-        if(user==null) { // Mantém custo de hash também quando a conta não existe.
-            _=users.PasswordHasher.HashPassword(new AdminUser(),c.Password);return Unauthorized(new {message="E-mail ou senha inválidos."});
-        }
-        var result=await signIn.PasswordSignInAsync(user,c.Password,false,true);
-        return result.Succeeded?Ok(new {message="Sessão iniciada."}):Unauthorized(new {message="E-mail ou senha inválidos."});
+        if(user==null) // Mantém custo de hash também quando a conta não existe.
+            _=users.PasswordHasher.HashPassword(new AdminUser(),c.Password);
+        var success = user != null && (await signIn.PasswordSignInAsync(user,c.Password,false,true)).Succeeded;
+        await visits.RecordAsync(HttpContext, success ? "Login" : "Login recusado", "/admin/login", success ? user?.Id : null);
+        return success?Ok(new {message="Sessão iniciada."}):Unauthorized(new {message="E-mail ou senha inválidos."});
     }
     /// <summary>Retorna identidade e perfis da sessão autenticada.</summary>
     [HttpGet]

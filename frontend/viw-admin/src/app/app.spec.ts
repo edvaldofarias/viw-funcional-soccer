@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { Api, pendingRequests } from './api';
-import { App, administratorOnly } from './app';
+import { App, administratorOnly, reviewerOnly } from './app';
 
 describe('Aparência e navegação do Admin', () => {
   const roles = signal<string[]>([]);
@@ -20,6 +20,8 @@ describe('Aparência e navegação do Admin', () => {
     });
     const api = {
       restore: async () => {},
+      reportsChanged: signal(0),
+      get: vi.fn().mockResolvedValue(3),
       session: () => ({ email: 'teste@example.test', roles: roles() })
     };
     TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: Api, useValue: api }] });
@@ -30,6 +32,7 @@ describe('Aparência e navegação do Admin', () => {
     Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
     Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
     vi.restoreAllMocks();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -79,6 +82,28 @@ describe('Aparência e navegação do Admin', () => {
     expect(restore).toHaveBeenCalledOnce();
   });
 
+  it('consulta relatos só com perfil autorizado e interrompe o contador ao perder o acesso', async () => {
+    vi.useFakeTimers({toFake: ['setInterval', 'clearInterval']});
+    const fixture = TestBed.createComponent(App);
+    const api = TestBed.inject(Api);
+    fixture.detectChanges();
+    expect((await TestBed.runInInjectionContext(reviewerOnly)).toString()).toBe('/players');
+    expect(api.get).not.toHaveBeenCalled();
+    roles.set(['Editor']);
+    fixture.detectChanges();
+    expect(await TestBed.runInInjectionContext(reviewerOnly)).toBe(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('header .badge').textContent).toBe('3');
+    expect(fixture.nativeElement.querySelector('nav').textContent).toContain('Relatos da Wiki');
+    vi.advanceTimersByTime(60000);
+    expect(api.get).toHaveBeenCalledTimes(2);
+    roles.set([]);
+    fixture.detectChanges();
+    vi.advanceTimersByTime(60000);
+    expect(api.get).toHaveBeenCalledTimes(2);
+    expect(fixture.nativeElement.querySelector('header .badge')).toBeNull();
+  });
+
   it('reserva contas, visitas, campeonatos e Home ao administrador', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
@@ -89,6 +114,7 @@ describe('Aparência e navegação do Admin', () => {
     expect(menu()).not.toMatch(/Contas e acessos|Visitas|Campeonatos|Home/);
     roles.set(['Administrator']);
     fixture.detectChanges();
+    expect(menu()).toContain('Relatos da Wiki');
     expect(menu()).toContain('Visitas');
     expect(menu()).toContain('Home');
     expect(menu()).toContain('Campeonatos');

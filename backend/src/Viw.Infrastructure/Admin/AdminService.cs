@@ -90,11 +90,14 @@ public sealed partial class AdminService(ViwDbContext db) : IAdminService
             throw new AdminRuleException("Imagem pública cadastrada não encontrada.");
         if (coach)
         {
+            if (c.SourceIds != null) throw new AdminRuleException("Vínculos de jogadores não se aplicam a técnicos.");
             var row = await db.CoachRecords.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new AdminRuleException("Técnico não encontrado.", 404);
             CheckVersion(row, c.Version); var before = Person(row);
             if (await db.CoachRecords.AnyAsync(x => x.Slug == c.Slug && x.Id != id, ct)) throw new AdminRuleException("Slug já utilizado.", 409);
             row.DisplayName = c.Name.Trim(); row.Slug = c.Slug; row.OfficialImageId = c.ImageId; Audit(row, before, actor, c.Reason, Person(row)); await db.SaveChangesAsync(ct); return Person(row);
         }
+        if (c.SourceIds is { } ids)
+            return await SaveIdentityCoreAsync(id, new IdentityCommand { Name = c.Name, SourceIds = ids, Version = c.Version }, actor, ct, c);
         var player = await db.PlayerRecords.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw new AdminRuleException("Jogador não encontrado.", 404);
         CheckVersion(player, c.Version); var old = Person(player);
         if (await db.PlayerRecords.AnyAsync(x => x.Slug == c.Slug && x.Id != id, ct)) throw new AdminRuleException("Slug já utilizado.", 409);

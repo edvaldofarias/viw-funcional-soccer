@@ -6,7 +6,12 @@
 } else {
     <div class="table-wrap"><table data-table-page="@Model.Pager.Page">
         <caption class="sr-only">Totais dos jogadores nas partidas encerradas da edição</caption>
-        <thead><tr><th>Jogador</th><th class="numeric">Gols</th><th class="numeric">Amarelos</th><th class="numeric">Vermelhos</th><th>Jogos</th></tr></thead>
+        <thead><tr><th>Jogador</th>
+            <th class="numeric"><abbr title="Gols">G</abbr></th>
+            <th class="numeric"><abbr title="Cartões amarelos">CA</abbr></th>
+            <th class="numeric"><abbr title="Cartões vermelhos">CV</abbr></th>
+            <th><abbr title="Jogos">J</abbr></th>
+        </tr></thead>
         <tbody>@foreach (var player in Model.Players.Items) {
             var stats = player.Statistics;
             <tr><td><partial name="_EditionPlayerTrigger" model="new EditionPlayerTrigger(Model.Edition.Edition, player.Player.Id, player.Player.Name)" /></td><td class="numeric goals-cell">@stats.Goals</td><td class="numeric">@stats.YellowCards</td><td class="numeric">@stats.RedCards</td><td><strong>@stats.KnownAppearances</strong></td></tr>

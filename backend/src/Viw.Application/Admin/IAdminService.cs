@@ -4,6 +4,8 @@ namespace Viw.Application.Admin;
 
 public interface IAdminService
 {
+    Task SaveSelectionAsync(Guid editionId, SelectionCommand command, string actor, CancellationToken ct);
+    Task<byte[]?> SelectionPhotoAsync(Guid id, bool publishedOnly, CancellationToken ct);
     Task<HomeContent> HomeAsync(bool publishedOnly, CancellationToken ct);
     Task<byte[]?> HomePhotoAsync(Guid id, bool publishedOnly, CancellationToken ct);
     Task<HomeContent> SaveHomeAsync(HomeContent content, string actor, CancellationToken ct);

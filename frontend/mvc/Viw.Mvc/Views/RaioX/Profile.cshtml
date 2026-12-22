@@ -1,0 +1,251 @@
+@model RaioXProfileResponse
+@section Styles {
+    <link rel="stylesheet" href="~/css/raio-x.css" asp-append-version="true" />
+}
+@section Scripts {
+    <script src="~/js/raio-x.js" asp-append-version="true" defer></script>
+}
+@{
+    var player = Model.Player;
+    var source = string.IsNullOrEmpty(player.Slug);
+    var portrait = $"/imagens/{(source ? "sourceplayers" : "players")}/{player.Id:D}";
+    var keepers = Model.Goalkeeping;
+    var results = Model.Results;
+    string Number(long? value) => value?.ToString("N0") ?? "—";
+    var connections = new (string Title, IReadOnlyList<RaioXPeerResponse> Entries, string Singular, string Plural)[]
+    {
+        ("Com quem mais jogou", Model.Teammates, "jogo", "jogos"),
+        ("Contra quem mais jogou", Model.Opponents, "jogo", "jogos")
+    };
+    var goalDuels = new (string Title, IReadOnlyList<RaioXPeerResponse> Entries, string Singular, string Plural)[]
+    {
+        ("Goleiros enfrentados nos jogos em que marcou", Model.GoalkeepersFaced, "gol", "gols"),
+        ("Quem mais marcou contra sua equipe", Model.ScorersFaced, "gol", "gols")
+    };
+    var lists = connections.Concat(keepers is null ? goalDuels.Take(1) : goalDuels);
+    var highestGoals = Model.Editions.Select(x => x.Goals).DefaultIfEmpty().Max();
+    var goalLeaders = Model.Editions.Count(x => x.Goals == highestGoals);
+    var classified = Model.Editions.Where(x => x.FinalPosition != null).Select(x => x.FinalPosition!.Value).ToArray();
+    string Quantity(long count, string singular, string plural) => $"{Number(count)} {(count == 1 ? singular : plural)}";
+    string Placement(int position) => position == 1 ? "Campeão" : $"{position}º lugar";
+}
+<article class="raiox raiox-profile">
+    <header class="raiox-intro">
+        <div class="shell">
+            <a class="raiox-back" href="/raio-x">← Todos os perfis do RAIO-X</a>
+            <div class="raiox-hero">
+                <div>
+                    <p class="raiox-kicker">RAIO-X · PERFIL</p>
+                    <h1>@player.Name</h1>
+                    @if (source)
+                    {
+                        <p class="raiox-lead">Histórico deste cadastro na edição.</p>
+                    }
+                    <dl class="raiox-hero-stats">
+                        <div><dt>Gols marcados</dt><dd>@Number(Model.Goals)</dd></div>
+                        <div><dt>Jogos confirmados</dt><dd>@Number(results.Played)</dd></div>
+                        @if (keepers is not null)
+                        {
+                            <div><dt>Jogos como goleiro</dt><dd>@Number(keepers.Played)</dd></div>
+                        }
+                    </dl>
+                </div>
+                <figure class="raiox-hero-portrait">
+                    <img src="@portrait" width="480" height="600" alt="Foto de @player.Name"
+                         data-media-placeholder="@PortalFormat.PlaceholderPortrait" fetchpriority="high" />
+                </figure>
+            </div>
+            <nav class="raiox-jumps" aria-label="Nesta página">
+                <a href="#marcas">Números</a>
+                <a href="#evolucao">Evolução</a>
+                <a href="#campeonatos-disputados">Campeonatos</a>
+                @if (keepers is not null) { <a href="#no-gol">No gol</a> }
+                <a href="#confrontos">Confrontos</a>
+            </nav>
+        </div>
+    </header>
+
+    <section class="shell raiox-section" id="marcas">
+        <p class="raiox-kicker">01 · DESEMPENHO</p>
+        <h2>Números e marcas</h2>
+        <dl class="raiox-grid raiox-metrics">
+            <div><dt>Hat-tricks</dt><dd>@Number(Model.HatTricks)</dd><dd class="raiox-detail">Jogos com três ou mais gols</dd></div>
+            <div><dt>Recorde em um jogo</dt><dd>@Number(Model.MostGoalsInAGame)</dd><dd class="raiox-detail">Gols marcados</dd></div>
+            <div><dt>Maior invencibilidade</dt><dd>@Number(Model.UnbeatenStreak)</dd><dd class="raiox-detail">Jogos seguidos sem perder</dd></div>
+            <div class="raiox-results">
+                <dt>Resultados</dt><dd>@results.Wins V · @results.Draws E · @results.Losses D</dd>
+                <dd class="raiox-detail">Vitórias, empates e derrotas com placar conhecido</dd>
+            </div>
+        </dl>
+    </section>
+
+    <section class="shell raiox-section" id="evolucao">
+        <p class="raiox-kicker">02 · TRAJETÓRIA</p>
+        <h2>Evolução por campeonato</h2>
+        <p class="raiox-lead">Veja os gols e as colocações da edição mais antiga à mais recente.</p>
+        <div data-raiox-switch class="raiox-jumps" role="group" aria-label="Indicador do gráfico" hidden>
+            <button type="button" data-raiox-metric="goals" aria-controls="raiox-chart-goals" aria-pressed="true">Gols marcados</button>
+            <button type="button" data-raiox-metric="positions" aria-controls="raiox-chart-positions" aria-pressed="false">Colocação final</button>
+        </div>
+        @{
+            var timeline = Model.Editions.OrderBy(x => x.Edition.Year).ThenBy(x => x.Edition.Semester)
+                .ThenBy(x => x.Edition.Name).ThenBy(x => x.Edition.Id).ToArray();
+            var lastPosition = classified.DefaultIfEmpty(1).Max();
+        }
+        @foreach (var metric in new[] { "goals", "positions" })
+        {
+            var goals = metric == "goals";
+            var step = Math.Max(1L, ((goals ? highestGoals : lastPosition) + 4) / 5);
+            var ceiling = step * 5;
+            <figure class="raiox-chart" id="raiox-chart-@metric" data-raiox-chart="@metric">
+                <figcaption>@(goals ? "Gols marcados por edição" : "Colocação final · quanto mais alta a coluna, melhor a campanha")</figcaption>
+                @foreach (var series in timeline.Chunk(8))
+                {
+                    <div class="raiox-plot" data-raiox-reveal>
+                        <div class="raiox-scale" aria-hidden="true">
+                            @for (var tick = 0; tick <= 5; tick++)
+                            {
+                                <span>@(goals ? Number(ceiling - tick * step) : tick == 5 ? "" : $"{1 + tick * step}º")</span>
+                            }
+                        </div>
+                        <ol>
+                            @for (var i = 0; i < series.Length; i++)
+                            {
+                                var item = series[i];
+                                var edition = item.Edition;
+                                var value = goals ? item.Goals : item.FinalPosition is { } position ? ceiling + 1 - position : 0L;
+                                var height = (100m * value / ceiling).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+                                var result = goals ? Quantity(item.Goals, "gol", "gols") : item.FinalPosition is { } rank ? Placement(rank) : "Sem colocação final";
+                                var label = $"{edition.Name} {edition.Year}/{edition.Semester} · {result}";
+                                <li style="--rx-height: @(height)%; --rx-delay: @(i * 70)ms">
+                                    <a href="#raiox-edition-@edition.Id" aria-label="@label" title="@label">
+                                        <span class="raiox-column">
+                                            <b>@(goals ? Number(item.Goals) : item.FinalPosition is { } place ? $"{place}º" : "—")</b>
+                                        </span>
+                                        <span class="raiox-period">@edition.Year<small>@(edition.Semester)º sem.</small></span>
+                                    </a>
+                                </li>
+                            }
+                        </ol>
+                    </div>
+                }
+                <p class="raiox-note">Selecione uma coluna para ver o campeonato.</p>
+            </figure>
+        }
+    </section>
+
+    <section class="shell raiox-section" id="campeonatos-disputados">
+        <p class="raiox-kicker">03 · EDIÇÃO POR EDIÇÃO</p>
+        <h2>Campeonatos</h2>
+        <p class="raiox-lead">A trajetória do jogador, edição por edição.</p>
+        <div class="raiox-editions">
+            @foreach (var item in timeline)
+            {
+                var edition = item.Edition;
+                var image = $"/imagens/editions/{edition.Id:D}";
+                var position = item.FinalPosition;
+                var campaignRank = position == null ? 0 : 1 + classified.Count(x => x < position);
+                var tied = position != null && classified.Count(x => x == position) > 1;
+                <article class="raiox-edition" id="raiox-edition-@edition.Id" data-raiox-reveal>
+                    <viw-avatar kind="editions" entity-id="@edition.Id" name="@edition.Name" class="raiox-edition-icon" />
+                    <div class="raiox-edition-copy">
+                        <img class="raiox-edition-cover" src="@(image + "?cover=true")" alt="" width="480" height="270"
+                             loading="lazy" data-media-placeholder="@image" />
+                        <p class="raiox-kicker">@edition.Year · @(edition.Semester)º semestre</p>
+                        <h3>@edition.Name</h3>
+                        @if (position is { } finalPosition)
+                        {
+                            <p class="raiox-edition-place">@Placement(finalPosition)</p>
+                        }
+                        else
+                        {
+                            <p class="raiox-note">@(edition.Status == "Active" ? "Edição em andamento." : "Colocação final não disponível.")</p>
+                        }
+                        <p>Marcou @Quantity(item.Goals, "gol", "gols") e teve presença em @Quantity(item.Played, "jogo", "jogos"). Cartões registrados: @Quantity(item.YellowCards, "amarelo", "amarelos") e @Quantity(item.RedCards, "vermelho", "vermelhos").</p>
+                        @if ((item.Goals > 0 && item.Goals == highestGoals) || campaignRank > 0)
+                        {
+                            <p class="raiox-edition-highlights">
+                                @if (item.Goals > 0 && item.Goals == highestGoals)
+                                {
+                                    <span>@(goalLeaders > 1 ? "Recorde de gols em uma edição (empatado)." : "Recorde de gols em uma edição.")</span>
+                                }
+                                @if (campaignRank > 0)
+                                {
+                                    <span>@(campaignRank)ª melhor campanha entre as colocações conhecidas@(tied ? " (empate)." : ".")</span>
+                                }
+                            </p>
+                        }
+                        <a class="raiox-back" href="@PortalRoutes.Cup(edition.Slug)">Ver campeonato →</a>
+                    </div>
+                </article>
+            }
+        </div>
+    </section>
+
+    @if (keepers is not null)
+    {
+        <section class="shell raiox-section" id="no-gol">
+            <p class="raiox-kicker">04 · GOLEIRO</p>
+            <h2>No gol</h2>
+            <p class="raiox-lead">@Number(keepers.ScoredGames) de @Number(keepers.Played) jogos como goleiro têm placar conhecido.</p>
+            <dl class="raiox-grid raiox-metrics">
+                <div><dt>Jogos sem sofrer gols</dt><dd>@Number(keepers.ScoredGames == 0 ? null : keepers.CleanSheets)</dd></div>
+                <div><dt>Gols sofridos</dt><dd>@Number(keepers.ScoredGames == 0 ? null : keepers.GoalsAgainst)</dd></div>
+                <div>
+                    <dt>Média de gols sofridos</dt>
+                    <dd>@(keepers.ScoredGames == 0 ? "—" : ((decimal)keepers.GoalsAgainst / keepers.ScoredGames).ToString("N2"))</dd>
+                    <dd class="raiox-detail">Por jogo com placar</dd>
+                </div>
+                <div><dt>Maior série sem sofrer gols</dt><dd>@Number(keepers.ScoredGames == 0 ? null : keepers.CleanSheetStreak)</dd><dd class="raiox-detail">Jogos consecutivos</dd></div>
+                <div><dt>Gols marcados como goleiro</dt><dd>@Number(keepers.Goals)</dd></div>
+            </dl>
+        </section>
+    }
+
+    <section class="shell raiox-section" id="confrontos">
+        <p class="raiox-kicker">@(keepers is null ? "04" : "05") · CONFRONTOS</p>
+        <h2>Quem dividiu o campo</h2>
+        <div class="raiox-grid raiox-connections">
+            @foreach (var list in lists)
+            {
+                <section class="raiox-panel">
+                    <h3>@list.Title</h3>
+                    @if (list.Entries.Count == 0)
+                    {
+                        <p class="raiox-note">Não há registros suficientes para este recorte.</p>
+                    }
+                    else
+                    {
+                        <ol>
+                            @foreach (var item in list.Entries)
+                            {
+                                <li>
+                                    <viw-avatar name="@item.Player.Name" kind="@(item.Edition is null ? "players" : "sourceplayers")"
+                                                entity-id="@item.Player.Id" class="raiox-peer-photo" />
+                                    <span>@item.Player.Name
+                                        @if (item.Edition is { } edition)
+                                        {
+                                            <small>@edition.Name · @edition.Year/@edition.Semester</small>
+                                        }
+                                    </span>
+                                    <strong>@Number(item.Total) @(item.Total == 1 ? list.Singular : list.Plural)</strong>
+                                </li>
+                            }
+                        </ol>
+                    }
+                </section>
+            }
+        </div>
+    </section>
+    <section class="shell raiox-section raiox-method">
+        <h2>Como ler os números</h2>
+        <ul>
+            <li>Usamos súmulas de partidas encerradas. Jogos com companheiros e adversários exigem presença confirmada de ambos.</li>
+            <li>A melhor campanha é a melhor colocação final conhecida entre as equipes do jogador na edição; empates compartilham a posição na carreira. Os cartões são totais do cadastro na edição, sem duplicar súmulas e agregados históricos.</li>
+            <li>A invencibilidade inclui empates em uma sequência com pelo menos uma vitória. Presença ou placar desconhecido interrompe a sequência. Sem data inequívoca, a marca não é exibida.</li>
+            <li>Gols sofridos são os da equipe no placar, sem pênaltis de desempate. Os confrontos por gols incluem só partidas com um único goleiro possível identificado e com presença confirmada. A fonte não informa minutos em campo nem quem defendia no momento do gol.</li>
+            @if (Model.HasPartialSheets) { <li>Há súmulas parciais neste perfil. Os totais podem não refletir toda a trajetória.</li> }
+        </ul>
+        @if (!source) { <a class="raiox-back" href="@PortalRoutes.Player(player.Slug)">Ver perfil na Wiki VIW →</a> }
+    </section>
+</article>

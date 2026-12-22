@@ -1,4 +1,11 @@
 "use strict";
+const rankingMenu = document.querySelector(".historical-menu");
+if (rankingMenu) {
+    const desktop = matchMedia("(min-width: 1050px)");
+    const fitMenu = () => { rankingMenu.open = desktop.matches; };
+    fitMenu();
+    desktop.addEventListener("change", fitMenu);
+}
 document.querySelectorAll(".versus-form").forEach(form => {
     const fields = form.querySelector(".versus-fields");
     const add = form.querySelector("[data-add]");
@@ -84,6 +91,38 @@ function prepareImages(root) {
 }
 prepareImages(document);
 
+function closeDialogOnEscape(event) {
+    if (event.key === "Escape") {
+        event.preventDefault();
+        event.currentTarget.close();
+    }
+}
+
+const reportDialog = document.getElementById("relatar");
+if (reportDialog) {
+    const confirmation = reportDialog.querySelector('[role="status"]');
+    const form = reportDialog.querySelector("form");
+    const openReport = () => {
+        reportDialog.showModal();
+        reportDialog.querySelector(".player-dialog-body").scrollTop = 0;
+    };
+    document.querySelectorAll('a[href="#relatar"]').forEach(link => {
+        link.addEventListener("click", event => {
+            event.preventDefault();
+            openReport();
+        });
+    });
+    reportDialog.querySelector(".player-dialog-close").addEventListener("click", () => reportDialog.close());
+    reportDialog.addEventListener("keydown", closeDialogOnEscape);
+    reportDialog.addEventListener("close", () => {
+        confirmation?.remove();
+        form.hidden = false;
+        if (location.hash === "#relatar") history.replaceState(history.state, "", location.pathname + location.search);
+    });
+    if (confirmation) form.hidden = true;
+    if (confirmation || location.hash === "#relatar" || reportDialog.querySelector(".validation-summary-errors")) openReport();
+}
+
 const playerDialog = document.getElementById("edition-player-dialog");
 if (playerDialog) {
     const content = playerDialog.querySelector("[data-player-dialog-content]");
@@ -140,12 +179,7 @@ if (playerDialog) {
         loadPlayer();
     });
     closeButton.addEventListener("click", () => playerDialog.close());
-    playerDialog.addEventListener("keydown", event => {
-        if (event.key === "Escape") {
-            event.preventDefault();
-            playerDialog.close();
-        }
-    });
+    playerDialog.addEventListener("keydown", closeDialogOnEscape);
     playerDialog.addEventListener("click", event => {
         if (event.target !== playerDialog) return;
         const bounds = playerDialog.getBoundingClientRect();
@@ -199,6 +233,24 @@ function describeGrid(table) {
     return headers.map((header, index) => ({ index, label: labels[index], numeric: compact[index] && index !== title && index !== rank }));
 }
 
+function addGridLegend(table, wrap) {
+    const terms = table.querySelectorAll("thead th abbr[title]");
+    if (!terms.length) return;
+    const legend = document.createElement("div");
+    legend.className = "grid-legend";
+    const heading = document.createElement("strong");
+    heading.textContent = "Legenda:";
+    legend.append(heading);
+    for (const term of terms) {
+        const item = document.createElement("span");
+        const code = document.createElement("b");
+        code.textContent = term.textContent;
+        item.append(code, `: ${term.title}`);
+        legend.append(item);
+    }
+    wrap.append(legend);
+}
+
 function addCardSort(table, api, columns, id) {
     const sort = document.createElement("div");
     sort.className = "table-sort";
@@ -238,6 +290,7 @@ const grids = [];
 document.querySelectorAll("main table").forEach((table, position) => {
     const grid = { table, wrap: table.closest(".table-wrap, .table-responsive") ?? table.parentElement, width: -1 };
     grids.push(grid);
+    addGridLegend(table, grid.wrap);
     try {
         if (typeof DataTable === "undefined" || !globalThis.viwTableOptions) {
             throw new Error("Os arquivos locais do DataTables não foram carregados.");
@@ -281,5 +334,6 @@ if (grids.length > 0) {
     });
     grids.forEach(grid => observer.observe(grid.table.parentElement));
     document.fonts?.ready.then(refit);
+    window.addEventListener("wiki-appearance", refit);
     window.addEventListener("load", refit);
 }

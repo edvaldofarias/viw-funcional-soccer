@@ -17,6 +17,22 @@ namespace Viw.IntegrationTests.Api;
 public sealed class ReadApiTests
 {
     [Fact]
+    public async Task Player_results_bind_phase_and_reject_unknown_values()
+    {
+        var queries = new Mock<IViwQueries>(MockBehavior.Strict);
+        queries.Setup(x => x.PlayerResultsAsync(It.Is<PlayerResultsRankingRequest>(r => r.Phase == PlayerResultsPhase.Knockout),
+            It.IsAny<CancellationToken>())).ReturnsAsync(new PageResponse<PlayerResultsRankingResponse>([], 1, 20, 0));
+        using var factory = Factory(queries);
+        using var client = factory.CreateClient();
+
+        using var valid = await client.GetAsync("/api/v1/players/results?phase=Knockout");
+        using var invalid = await client.GetAsync("/api/v1/players/results?phase=invalid");
+        valid.StatusCode.ShouldBe(HttpStatusCode.OK);
+        invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        queries.VerifyAll();
+    }
+
+    [Fact]
     public async Task Goalkeepers_endpoint_forwards_edition_and_pagination()
     {
         var editionId = Guid.NewGuid();

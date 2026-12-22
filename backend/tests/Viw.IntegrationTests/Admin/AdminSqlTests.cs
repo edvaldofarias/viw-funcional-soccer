@@ -12,6 +12,65 @@ namespace Viw.IntegrationTests.Admin;
 public sealed class AdminSqlTests
 {
     [SqlServerFact]
+    public async Task Selection_edits_existing_draft_and_publishes_one_photo_for_multiple_goalkeepers()
+    {
+        await using var database = await SqlServerTestDatabase.CreateAsync();
+        var db = database.Context;
+        var d = database.Data;
+        var second = new SourcePlayer { EditionId = d.Edition.Id, Provider = "fixture", ExternalId = "b", OriginalName = "B" };
+        var definition = await db.AwardDefinitionRecords.SingleAsync(x => x.Code == "selection-championship");
+        var draft = new AwardGrant { EditionId = d.Edition.Id, AwardDefinitionId = definition.Id,
+            SourcePlayerId = d.SourcePlayer.Id, Position = "Goleiro" };
+        db.AddRange(second, draft);
+        await db.SaveChangesAsync();
+        var service = new AdminService(db);
+        using var bitmap = new SKBitmap(716, 1273);
+        using var jpeg = bitmap.Encode(SKEncodedImageFormat.Jpeg, 85);
+        var command = new SelectionCommand("Draft", [new(d.SourcePlayer.Id, "Goleiro"), new(second.Id, "Goleiro")],
+            new() { [draft.Id] = Convert.ToBase64String(draft.RowVersion) }, null, Convert.ToBase64String(jpeg.ToArray()), false);
+        await service.SaveSelectionAsync(d.Edition.Id, command, "editor", default);
+        db.ChangeTracker.Clear();
+        var rows = (await service.AwardsAsync(d.Edition.Id, 1, default)).Items;
+        rows.Count.ShouldBe(2);
+        rows.Any(x => x.Id == draft.Id).ShouldBeTrue();
+        var photoId = rows.Select(x => x.SelectionPhotoId).Distinct().Single()!.Value;
+        (await service.SelectionPhotoAsync(photoId, false, default)).ShouldNotBeNull();
+        (await service.SelectionPhotoAsync(photoId, true, default)).ShouldBeNull();
+        var conflict = await Should.ThrowAsync<AdminRuleException>(() => service.SaveSelectionAsync(d.Edition.Id, command, "editor", default));
+        conflict.Status.ShouldBe(409);
+        var confirmed = command with { Status = "Confirmed", Versions = rows.ToDictionary(x => x.Id, x => x.Version),
+            PreviousPhotoId = photoId, Photo = null };
+        await service.SaveSelectionAsync(d.Edition.Id, confirmed, "editor", default);
+        var awards = await new Viw.Infrastructure.Queries.ViwQueries(db).AwardsAsync(d.Edition.Slug, new PageRequest(), default);
+        awards!.Items.Count(x => x.SelectionPhotoId == photoId && x.Position == "Goleiro").ShouldBe(2);
+        (await service.SelectionPhotoAsync(photoId, true, default)).ShouldNotBeNull();
+        var current = (await service.AwardsAsync(d.Edition.Id, 1, default)).Items;
+        await service.SaveSelectionAsync(d.Edition.Id, confirmed with { Status = "Revoked", Members = [],
+            Versions = current.ToDictionary(x => x.Id, x => x.Version) }, "editor", default);
+        (await service.SelectionPhotoAsync(photoId, false, default)).ShouldBeNull();
+        (await db.AwardGrantRecords.CountAsync(x => x.ConfirmedAt != null)).ShouldBe(0);
+    }
+
+    [SqlServerFact]
+    public async Task Selection_rejects_foreign_or_duplicate_players_without_partial_awards()
+    {
+        await using var database = await SqlServerTestDatabase.CreateAsync();
+        var db = database.Context;
+        var d = database.Data;
+        var foreign = new SourcePlayer { EditionId = d.OtherEdition.Id, Provider = "fixture", ExternalId = "b", OriginalName = "B" };
+        db.Add(foreign);
+        await db.SaveChangesAsync();
+        var service = new AdminService(db);
+        foreach (var id in new[] { foreign.Id, d.SourcePlayer.Id })
+        {
+            var command = new SelectionCommand("Confirmed", [new(d.SourcePlayer.Id, "Goleiro"), new(id, "Atacante")], new(), null, null, false);
+            await Should.ThrowAsync<AdminRuleException>(() => service.SaveSelectionAsync(d.Edition.Id, command, "editor", default));
+        }
+        (await db.AwardGrantRecords.CountAsync()).ShouldBe(0);
+        (await db.AuditEntryRecords.CountAsync()).ShouldBe(0);
+    }
+
+    [SqlServerFact]
     public async Task Home_publishes_current_coach_name_and_limits_access_to_visible_photos()
     {
         await using var database = await SqlServerTestDatabase.CreateAsync();
@@ -130,6 +189,33 @@ public sealed class AdminSqlTests
         wrongEdition.Status.ShouldBe(404);
         var missing=await Should.ThrowAsync<AdminRuleException>(()=>service.SourcesAsync(d.Edition.Id,null,1,default,matchId:Guid.NewGuid()));
         missing.Status.ShouldBe(404);
+    }
+    [SqlServerFact]
+    public async Task Player_editor_replaces_a_registration_and_updates_the_profile_atomically()
+    {
+        await using var database = await SqlServerTestDatabase.CreateAsync();
+        var db = database.Context;
+        var d = database.Data;
+        var service = new AdminService(db);
+        var replacement = new SourcePlayer { EditionId=d.Edition.Id, Provider="fixture", ExternalId="other", OriginalName="Outro" };
+        db.Add(replacement);
+        await db.SaveChangesAsync();
+        var player = await service.SaveIdentityAsync(null, new IdentityCommand { Name="Original", SourceIds=[d.SourcePlayer.Id] }, "editor", default);
+        var edit = new PersonCommand { Name="Corrigido", Slug="corrigido", Reason="Correção conferida", Version=player.Version,
+            SourceIds=[replacement.Id, d.SourcePlayer.Id] };
+        var conflict = await Should.ThrowAsync<AdminRuleException>(() => service.UpdatePersonAsync(false, player.Id, edit, "editor", default));
+        conflict.Status.ShouldBe(409);
+        (await service.IdentityAsync(player.Id, default)).Player.Name.ShouldBe("Original");
+        edit.SourceIds = [replacement.Id];
+        await service.UpdatePersonAsync(false, player.Id, edit, "editor", default);
+        var result = await service.IdentityAsync(player.Id, default);
+        result.Player.Slug.ShouldBe(edit.Slug);
+        result.Player.Name.ShouldBe(edit.Name);
+        result.Sources.Single().Id.ShouldBe(replacement.Id);
+        (await db.PlayerIdentityLinkRecords.SingleAsync(x => x.SourcePlayerId == d.SourcePlayer.Id)).UnlinkedAt.ShouldNotBeNull();
+        (await db.PlayerIdentityLinkRecords.SingleAsync(x => x.SourcePlayerId == replacement.Id)).Reason.ShouldBe(edit.Reason);
+        var stale = await Should.ThrowAsync<AdminRuleException>(() => service.UpdatePersonAsync(false, player.Id, edit, "editor", default));
+        stale.Status.ShouldBe(409);
     }
     [SqlServerFact]
     public async Task Identity_lifecycle_preserves_sources_and_awards_and_enforces_one_per_cup()

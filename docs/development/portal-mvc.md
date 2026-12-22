@@ -30,14 +30,31 @@ Para testar em uma rede local confiável, crie `compose.override.yaml` (ignorado
 | Jogos e súmula | `/campeonatos/{slug}/jogos`, `/jogos/{id}` |
 | Estatísticas | `/campeonatos/{slug}/estatisticas/jogadores` e `/estatisticas/equipes` |
 | Estatísticas históricas | `/estatisticas` e `/estatisticas/{categoria}` |
+| RAIO-X | `/raio-x`, `/raio-x/jogadores/{id}` e `/raio-x/cadastros/{id}` |
 | Versus | `/versus` |
 | Prêmios oficiais | `/campeonatos/{slug}/premiacoes` |
 | Busca e perfil | `/wiki`, `/wiki/jogadores` e `/wiki/jogadores/{slug}` |
 | Link estável por identidade | `/wiki/jogadores/id/{id}` redireciona 301 para o slug atual |
 
+Em premiações, o portal reúne as páginas da API e separa os cartões por categoria: seleção do campeonato, craque do campeonato, artilheiro e demais prêmios. Os retratos ampliados abrem o modal da edição. A arte da seleção confirmada aparece uma vez na respectiva seção. O link `/imagens/selections/{photoId}` abre a imagem completa, sem cache.
+
+Nas seleções do campeonato e da rodada, a ordem é Goleiro, Zagueiro, Meio-campo (Meia), Ala e Atacante. Quem não tem posição aparece ao final como **Jogador de linha**.
+
 As rotas abreviadas da tabela continuam sob a copa correspondente. Slugs vêm do cadastro; nunca são deduzidos a partir do nome ou do identificador. Dentro de qualquer campeonato, clicar no nome ou foto de um jogador abre o modal do cadastro naquela edição, nunca navega diretamente para a Wiki. Isso vale para elenco (inclusive nome na edição), súmula, estatísticas, destaques da Visão Geral e premiações. A Wiki fica acessível apenas por um link opcional dentro do modal, quando houver vínculo ativo.
 
 O cabeçalho e o rodapé usam a mesma lista de navegação principal definida no layout, mantendo rótulos, destinos e ordem sincronizados.
+
+### RAIO-X
+
+O menu ao lado de **Estatísticas** abre duas galerias de até 10 jogadores: artilheiros por gols e goleiros por jogos confirmados nas edições em que estavam cadastrados como goleiros. Só contam partidas encerradas. Nos empates de artilharia, prevalecem mais jogos confirmados; o ID estabiliza os demais empates. Vínculos ativos consolidam edições. Cada cadastro sem vínculo mantém um perfil restrito àquela edição.
+
+Os perfis mostram retrato, capas de edições (com a imagem da edição como alternativa), números por campeonato, recordes e os cinco companheiros, adversários, goleiros enfrentados e marcadores mais frequentes de cada recorte. Jogar junto ou contra exige presença confirmada dos dois. Hat-trick é um jogo com três ou mais gols. Invencibilidade inclui empates em uma sequência com pelo menos uma vitória; presença ou placar desconhecido interrompe a sequência. Datas ausentes ou simultâneas impedem calcular a marca.
+
+O recorte de goleiros usa o placar da equipe no jogo inteiro, sem pênaltis de desempate. Os confrontos cruzam os gols registrados em súmula com jogos de apenas um goleiro possível identificado e confirmado na equipe. Isso não atribui responsabilidade por gol: a fonte não informa minutos em campo nem trocas de goleiro.
+
+Nos perfis, o gráfico de colunas verticais compara até oito edições por bloco, com a mesma escala em todos os blocos. Cada coluna leva ao respectivo capítulo. A escala de colocação é invertida: a coluna mais alta corresponde ao 1º lugar e o travessão indica resultado indisponível. A linha do tempo segue a ordem do gráfico, da edição mais antiga à mais recente. Ícones e resumos aparecem em sequência; a linha de progresso e as capas acompanham a rolagem nos navegadores compatíveis. Sem JavaScript, o conteúdo e os dois indicadores continuam disponíveis. A preferência por movimento reduzido desativa os efeitos.
+
+Cada capítulo mostra cartões da edição pelo mesmo critério da Wiki, recorde positivo de gols e a posição da campanha no histórico individual. A classificação final vem das edições encerradas, usando a melhor colocação conhecida entre as equipes do jogador. Campanhas empatadas compartilham a posição, e edições sem colocação conhecida ficam fora da comparação.
 
 ## Conteúdo e qualidade
 
@@ -53,11 +70,19 @@ O cabeçalho e o rodapé usam a mesma lista de navegação principal definida no
 
 ### Estatísticas históricas
 
-**Jogadores → Mais campeões** (`/estatisticas/mais-campeoes`) mostra os pódios das edições encerradas. Ordena por títulos, depois por vices e por terceiros, sempre do maior para o menor. O total é informativo. Empates nos três critérios compartilham a posição (1º, 2º, 2º, 4º). Cada edição conta pela melhor colocação entre as equipes do jogador. Cadastros sem vínculo permanecem separados.
+**Jogadores → Sequências** mostra o maior trecho sem derrota (`/estatisticas/invencibilidade-jogadores`) e o maior trecho sem vencer (`/estatisticas/sem-vitoria-jogadores`). Em todas as edições, a ordem cronológica continua entre equipes e campeonatos da mesma identidade ativa. Cadastros avulsos ficam separados. Selecionar uma edição restringe os jogos antes do cálculo. A API de resultados recebe `includeStreaks=true` apenas nesses rankings.
 
-As categorias são separadas em três grupos — Copas, Jogadores e Times — escolhidos por um seletor segmentado acima do menu; cada grupo abre na sua primeira categoria e o menu abaixo lista somente as categorias do grupo ativo. As rotas `/estatisticas/{categoria}` não mudam, e `/estatisticas` continua abrindo as melhores campanhas, no grupo Times. Duplas e trios artilheiros ficam em Jogadores, embora cada linha seja de uma equipe.
+Como no RAIO-X, a invencibilidade inclui empates antes e depois de uma vitória. A série sem vencer inclui empates antes e depois de uma derrota, até a próxima vitória. Só empates não classificam em nenhum dos dois rankings. Usam-se jogos encerrados sem desempate por pênaltis. Ausência confirmada não conta nem interrompe; presença ou resultado desconhecido interrompe. Datas ausentes ou simultâneas impedem a classificação. Apenas séries positivas entram, da maior para a menor, com desempate por nome.
 
-O menu de categorias se adapta em várias linhas, sem rolagem horizontal, e reúne campanhas por equipe e edição, sem consolidar nomes de equipes entre copas. O ranking calcula três pontos por vitória e um por empate e ordena por pontos, gols pró e saldo, nessa ordem; nos demais rankings de equipes esses critérios desempatarão a métrica principal. Ataques e defesas usam médias por jogo, sem pênaltis. Duplas e trios somam os maiores artilheiros com gols registrados da mesma equipe e edição; empates são ordenados por nome. Jogos sem sofrer gols e sequências usam partidas encerradas com placar conhecido. Posições mostram a ordem inicial depois dos filtros do formulário, e não são recalculadas pela ordenação ou busca local do DataTables.
+**Jogadores → Maiores campeões** (`/estatisticas/mais-campeoes`) mostra os pódios das edições encerradas. Ordena por títulos, depois por vices e por terceiros, sempre do maior para o menor. O total é informativo. Empates nos três critérios compartilham a posição (1º, 2º, 2º, 4º). Cada edição conta pela melhor colocação entre as equipes do jogador. Cadastros sem vínculo permanecem separados.
+
+As grades esportivas usam siglas como J, V, E, D, GP, GC, SG e PTS. Cada `<abbr title="...">` no cabeçalho gera uma entrada na legenda da própria grade, abaixo dos dados. O seletor de ordenação usa os títulos completos e os cartões podem personalizar os rótulos com `data-card-label`. Nas duplas e trios, G1, G2 e G3 indicam os gols de cada jogador, na ordem das colunas.
+
+As abas são Partidas, Copas, Jogadores e Times. Partidas abre diretamente em goleadas. Nas demais abas, o seletor **Ranking** vira menu lateral a partir de 1050px. Jogadores e Times agrupam os links por assunto. `/estatisticas` abre as melhores campanhas de Times. O campeonato aplicado acompanha a troca de aba ou ranking, exceto no Dream Team (Jogadores → Seleções históricas), que reúne todas as copas.
+
+Em Jogadores → Mais vitórias, **Fase** alterna entre o geral e as rotas existentes de primeira fase e mata-mata, mantendo a busca e o campeonato. Apenas os dois recortes por fase consideram os pênaltis de desempate.
+
+As campanhas são separadas por equipe e edição, sem consolidar nomes de equipes entre copas. O ranking calcula três pontos por vitória e um por empate e ordena por pontos, gols pró e saldo, nessa ordem; nos demais rankings de equipes esses critérios desempatarão a métrica principal. Ataques e defesas usam médias por jogo, sem pênaltis. Duplas e trios somam os maiores artilheiros com gols registrados da mesma equipe e edição; empates são ordenados por nome. Jogos sem sofrer gols e sequências usam partidas encerradas com placar conhecido. Posições mostram a ordem inicial depois dos filtros do formulário, e não são recalculadas pela ordenação ou busca local do DataTables.
 
 Em **Times**, `/estatisticas/invencibilidade` exige pelo menos uma vitória no trecho sem derrotas. `/estatisticas/sem-vitoria` exige pelo menos uma derrota no trecho sem vitórias. Quando o time perde, contam também os empates desde a última vitória ou o início da campanha, até a próxima vitória. Nenhum ranking conta trechos só de empates. Ambos ignoram disputas de pênaltis e omitem campanhas com data, placar ou participante desconhecido ou partidas na mesma data/hora.
 
@@ -75,7 +100,15 @@ Cartões por equipe usam o total da edição do cadastro quando inscrições e s
 
 Os rankings de copas contam jogos finalizados, inclusive sem placar conhecido, e gols nos placares conhecidos dessas partidas (inclusive sem fase e sem pênaltis). Jogadores com gols são contados uma vez por identidade vinculada ou por cadastro sem vínculo; cartões são contados por cadastro, sem duplicar inscrições ou transferências. Os cartões reúnem os cadastros com estatísticas de partida e os inscritos nos elencos, usando o total de disciplina da edição, com agregados disponíveis em edições arquivadas. Cadastros ausentes dessas fontes não são contados. Edições sem dados para a métrica são omitidas; valores podem ser parciais.
 
-Em Geral, goleadas incluem partidas encerradas com diferença de pelo menos quatro gols. O filtro permite todas as fases, primeira fase ou mata-mata; o último considera as fases posteriores à primeira fase cadastrada. Partidas sem fase identificada aparecem apenas em todas as fases. A antiga rota de goleadas no mata-mata redireciona para o filtro correspondente. Em Copas ficam os rankings de gols, cartões e jogadores diferentes marcando. Cartões por copa usam os agregados disponíveis por cadastro e não atribuem cartões a jogos; a ausência de registros pode reduzir os totais. A antiga rota de cartões por jogo redireciona para cartões por copa.
+Em Partidas, goleadas incluem partidas encerradas com diferença de pelo menos quatro gols. O filtro permite todas as fases, primeira fase ou mata-mata; o último considera as fases posteriores à primeira fase cadastrada. Partidas sem fase identificada aparecem apenas em todas as fases. A antiga rota de goleadas no mata-mata redireciona para o filtro correspondente. Em Copas ficam os rankings de gols, cartões e jogadores diferentes marcando. Cartões por copa usam os agregados disponíveis por cadastro e não atribuem cartões a jogos; a ausência de registros pode reduzir os totais. A antiga rota de cartões por jogo redireciona para cartões por copa.
+
+Em **Copas com mais jogadores marcando**, o resultado mostra a quantidade de jogadores com gol, o total de jogadores nas súmulas de partidas encerradas e o percentual (quantidade com gol ÷ total × 100). Os dois totais contam cada identidade vinculada uma vez e cada cadastro sem vínculo separadamente. A classificação continua pela quantidade com gol.
+
+#### Dream Team
+
+`/estatisticas/dream-team` consulta `/api/v1/players/rankings/dream-team` uma vez. As abas Ouro, Prata e Bronze usam o mesmo resultado. Cada uma recebe os próximos 2 goleiros e 10 jogadores de linha, sem repetir identidades ou preencher vagas com outra função. Vínculos ativos consolidam a carreira; sem vínculo, cada cadastro é independente. Entram jogadores com presença confirmada ou gol em jogo encerrado. A maioria das presenças define a função; empate ou posição ausente vale linha. Sem presença, só é goleiro quem tem essa marcação em todas as edições.
+
+Gol +2, amarelo −1, vermelho −3, vitória na primeira fase +3 e nas fases posteriores +6 (mesmas regras dos rankings por fase). Melhor pódio por edição encerrada: título +20, vice +12, terceiro +6. Cada premiação pública de jogador vale +5, inclusive artilharia compartilhada, sem duplicar a concessão editorial substituída. Desempate por títulos, vitórias nas fases posteriores, gols, nome e ID. O cálculo é de leitura e não cria premiações.
 
 Os grids históricos exibem o logo da edição junto à competição, usando o mesmo mecanismo de imagem e fallback dos demais cartões do portal. Nos rankings de cartões, CA e CV ficam em colunas numéricas separadas.
 
@@ -85,11 +118,15 @@ Em cartões por jogador, cadastros com identidade unificada aparecem em **uma ú
 
 Mais vitórias, mais derrotas e melhor aproveitamento usam `/api/v1/players/results`: a API agrega os resultados no banco e o portal apenas ordena e exibe, sem consultar súmulas uma a uma. Valem os jogos encerrados com presença confirmada, sem pênaltis; jogadores unificados somam todas as copas e cadastros sem vínculo aparecem por edição. Aproveitamento é pontos conquistados sobre pontos disputados (3 por vitória, 1 por empate) e exige ao menos `StatisticsController.MinimumRateGames` (5) jogos com resultado. Desempates: em vitórias, maior aproveitamento; em derrotas, menor aproveitamento; em aproveitamento, mais jogos. Quem não tem vitória (ou derrota) não entra no ranking correspondente.
 
-Mais gols e mais hat-tricks usam a mesma consulta. Gols são os registrados nas súmulas de partidas encerradas, mesmo sem presença confirmada; hat-trick é uma partida com três ou mais gols do jogador. Em gols, a coluna de média usa os jogos com presença confirmada (travessão quando não há) e desempata pela maior média; em hat-tricks, o desempate é o total de gols. Diferem de “Artilheiros por copa”, que lista apenas os líderes de cada edição.
+Em **Jogadores**, `/estatisticas/vitorias-primeira-fase` usa `/api/v1/players/results?phase=First` (menor `SortOrder` de cada edição). `/estatisticas/vitorias-segunda-fase` usa `phase=Knockout` (todo o mata-mata, ou seja, as fases posteriores). Entram somente partidas encerradas com fase conhecida, placar e presença confirmada pela equipe. Só nesses dois rankings, se o placar empatar, a equipe vencedora nos pênaltis recebe uma vitória e a outra recebe uma derrota. Sem dois placares de pênaltis não negativos e diferentes, permanece o empate.
+
+Os dois rankings incluem quem só perdeu. As colunas ordenáveis mostram jogos, vitórias, empates, derrotas e os percentuais de vitórias e derrotas sobre todos os jogos válidos do jogador no recorte, incluindo empates. A ordem inicial é por vitórias e depois por percentual de vitórias, ambos decrescentes. A busca e o filtro de campeonato continuam disponíveis.
+
+Artilharia geral e Ranking de hat-tricks usam a mesma consulta. Gols são os registrados nas súmulas de partidas encerradas, mesmo sem presença confirmada; hat-trick é uma partida com três ou mais gols do jogador. Em gols, a coluna de média usa os jogos com presença confirmada (travessão quando não há) e desempata pela maior média; em hat-tricks, o desempate é o total de gols. Diferem de “Artilheiros por copa”, que lista apenas os líderes de cada edição.
 
 Em Jogadores, **Goleiros menos vazados** ordena pela menor média de gols sofridos por jogo e, no empate, pelo menor total de gols sofridos. A média é `gols sofridos / jogos com placar conhecido`, sem mínimo de jogos; ambos exigem participação confirmada e partida encerrada. Os gols sofridos são os da equipe na partida inteira, não uma atribuição individual: o arquivo não informa minutos nem trocas de goleiro. **Goleiros artilheiros** ordena pelos gols registrados em partidas encerradas, mesmo sem presença confirmada. Ambos consideram apenas as edições em que o cadastro foi definido como goleiro, consolidam vínculos ativos e mantêm cadastros sem vínculo separados por edição. A posição é definida por copa, não por partida; dados ausentes ou parciais podem afetar os totais.
 
-Mais gols em um jogo lista cada atuação com pelo menos três gols registrados em partida encerrada, em todas as edições. Uma pessoa pode aparecer mais de uma vez, em partidas diferentes; súmulas incompletas são sinalizadas.
+Mais gols em uma partida lista cada atuação com pelo menos três gols registrados em partida encerrada, em todas as edições. Uma pessoa pode aparecer mais de uma vez, em partidas diferentes; súmulas incompletas são sinalizadas.
 
 ### Tabelas ordenáveis (DataTables)
 
@@ -171,6 +208,48 @@ O portal usa cópias locais otimizadas das marcas da VIW: `viw-circular.png` no 
 
 Com `VIW_VISITS_KEY` configurada, o MVC envia visualizações de páginas GET renderizadas com sucesso após concluir a resposta. Arquivos, redirecionamentos, erros e parâmetros de busca ficam de fora. Veja [Visitas no Admin](admin.md).
 
+### Avaliações da comunidade
+
+O sumário de cada perfil leva a `#avaliacoes`. A leitura das médias é pública. Entrar, votar e sair usam POST com antifalsificação. A sessão `Viw.Wiki.Session` dura até 12 horas e não dá acesso ao Admin. A aplicação não salva tokens do Google, nome ou e-mail do votante. A saída encerra a sessão local, não a sessão do Google.
+
+1. Aplique a migration de competição `AddPlayerRatings` antes de atualizar Web API e MVC: `docker compose --profile migrations run --rm --build migrations`.
+2. No [Google Auth Platform](https://console.cloud.google.com/auth/clients), configure a tela de consentimento, o público e os usuários de teste, se aplicável. Crie um cliente OAuth do tipo **Aplicativo da Web**. Cadastre `http://localhost:5081/signin-google` para o Compose local e o endereço HTTPS exato do portal seguido de `/signin-google` para cada ambiente publicado. O proxy deve encaminhar o host e o protocolo externos corretamente ao MVC.
+3. Configure `VIW_GOOGLE_CLIENT_ID` e `VIW_GOOGLE_CLIENT_SECRET` somente no `.env` local ou no gerenciador de segredos do ambiente (`Google:ClientId` e `Google:ClientSecret` no MVC). Não versionar valores reais. O MVC e a API também precisam da mesma `VIW_VISITS_KEY` de no mínimo 32 caracteres. Não exponha `/internal/` na internet.
+4. Execute `docker compose up -d --build --no-deps webapi mvc`. Sem credenciais Google, o portal mantém as médias disponíveis e informa que o login não está habilitado. Sem a chave interna, não há consulta nem gravação de votos.
+5. Entre pelo perfil de um jogador. Dê notas nos seis critérios e salve. Ao voltar ao mesmo perfil, altere uma nota: a média deve mudar sem aumentar o total de contas. Uma segunda conta não deve ver as seleções da primeira.
+
+Cada conta avalia o jogador da Wiki, não a inscrição em uma edição. As notas são inteiras, obrigatórias e independentes, de **0 a 5**. Zero participa da média; sem votos, a tela mostra “Sem nota”. Em **Pipoqueiro**, cinco indica que o jogador sente mais pressão. Não há média geral que misture esse critério com os positivos.
+
+```mermaid
+erDiagram
+    Player ||--o{ PlayerRating : recebe
+    PlayerRating {
+        uniqueidentifier Id PK
+        uniqueidentifier PlayerId FK
+        varchar Voter
+        int Group
+        int Skill
+        int Pressure
+        int Effort
+        int FairPlay
+        int Vision
+        datetimeoffset CreatedAt
+        rowversion RowVersion
+    }
+```
+
+`viw.PlayerRating` não aceita nulos. `Id` identifica a linha; `PlayerId` referencia `viw.Player.Id`. `Voter` é um pseudônimo estável de 64 caracteres hexadecimais derivado no servidor do identificador Google validado. O navegador não escolhe o votante. O índice único `(PlayerId, Voter)` impede duplicação e atende consultas por jogador. As gravações de um mesmo jogador são serializadas em uma transação.
+
+`Group` (bom de grupo), `Skill` (bom de bola), `Pressure` (pipoqueiro), `Effort` (raça), `FairPlay` (respeito) e `Vision` (visão de jogo) são limitados por `CK_PlayerRating_Scores`. `CreatedAt` registra a criação e `RowVersion` é atualizado pelo SQL Server. A edição substitui as seis notas na linha original. Alterar o nome, slug ou vínculos não move os votos. Ao excluir a identidade no Admin, seus votos são removidos na mesma transação antes da exclusão do jogador, pois a FK é restritiva.
+
+### Relatos de erro na Wiki
+
+O link “Encontrou um erro neste perfil?” no cabeçalho abre o modal `#relatar`, mesmo sem histórico. Em caso de erro de validação, o modal reabre com os dados preenchidos. O tipo e a descrição são obrigatórios. Edições, times ausentes ou indevidos, outro perfil e referências públicas são opcionais. O envio não modifica vínculos. O MVC exige antifalsificação e limita a cinco tentativas por minuto por IP observado (um proxy pode agrupar visitantes).
+
+Aplique a migration administrativa `AddWikiReports` antes de publicar a API e o MVC. Ambos usam a chave interna `VIW_VISITS_KEY` (mínimo de 32 caracteres) já configurada para visitas. Não exponha `/internal/wiki-reports` nos túneis. Sem a chave correta não há confirmação de envio.
+
+`admin.WikiReports` guarda uma linha por relato. `Id` é a chave primária e `PlayerId` é a referência lógica ao jogador (ambos `uniqueidentifier`). Não há FK entre contextos: o servidor valida a identidade e preserva `PlayerName` e `Slug` do envio, mesmo se o perfil mudar. `Category` e `Details` são obrigatórios; `Edition`, `MissingTeams`, `IncorrectTeams`, `RelatedPlayer` e `Evidence` aceitam nulo. Os textos usam `nvarchar` com limites definidos na migration. `CreatedAt` registra o envio; `ReadAt` e `FinishedAt` ficam nulos até cada etapa (`datetime2` UTC). `FinishedBy` e `Resolution` guardam a conta e a justificativa da decisão. `Status` começa em `Enviado`, é protegido por constraint e controle de concorrência e compõe o índice com `CreatedAt` para o contador e os filtros. Consulte [o fluxo no Admin](admin.md).
+
 A abertura usa um campo SVG original (`_TrainingField.cshtml`). A rolagem nativa controla o circuito físico, as trocas de passe no jogo reduzido e a taça do campeonato interno. O `training-story.js` sincroniza cada cena com a posição do texto. Sem JavaScript, com movimento reduzido ou em telas com menos de 500 px de altura, a apresentação mantém o campo estático e todos os textos e links disponíveis.
 
 Os botões de aula experimental na abertura e na seção de treinos usam o telefone e a mensagem publicados. Sem telefone, usam o link original `https://wa.me/message/VEKIJIMYIVQEA1`. Desabilitar `whatsapp` oculta os dois botões.
@@ -200,6 +279,10 @@ Melhores ataques, piores defesas, melhores defesas e mais vitórias mostram as t
 O Angular Admin usa o mesmo Bootstrap e é servido pela Web API em `http://localhost:5080/admin/`, sem contêiner Angular separado. Após atualizar o código, reconstrua os serviços de aplicação pelo Compose mantendo as variáveis de conexão e os volumes existentes.
 
 ## Wiki do jogador
+
+**Aparência** fica junto ao sumário do perfil do jogador. Permite escolher texto pequeno, padrão ou grande, largura padrão ou ampla e cor automática, clara ou escura. A opção automática acompanha o sistema. As preferências ficam no navegador (`viw.wiki.appearance`) e se aplicam apenas aos perfis. A lista de jogadores mantém as cores padrão do portal.
+
+A ficha lateral exibe ano/semestre, equipe, campeonato e jogos (gols) por clube em cada edição. O total vem dos números oficiais da carreira. O gráfico **Desempenho por campeonato** compara jogos, gols, vitórias, empates, derrotas e cartões amarelos ou vermelhos. A escala usa o maior valor do indicador escolhido. Uma mesma equipe na mesma edição conta uma vez, mesmo com reinscrição; em transferências, os cartões consolidados da edição não são somados duas vezes. Sem o consolidado, usa os cartões registrados nas partidas de cada equipe. “—” indica informação ausente e não equivale a zero.
 
 O destaque de pódio usa a primeira edição encerrada do catálogo (ano e semestre decrescentes), não a última participação do jogador. Vale a melhor colocação final entre suas equipes nessa edição. Os três primeiros recebem medalha, equipe e campeonato no cabeçalho. Somente esses perfis carregam a celebração de cinco segundos com confetes e fogos de artifício. Clique na faixa ou use Enter ou Espaço no botão de repetição para reiniciar a festa. O nome da equipe continua sendo um link. Com movimento reduzido, não há animação nem botão de repetição.
 

@@ -14,6 +14,12 @@ using Microsoft.Extensions.Options;
 using Moq;
 using Viw.Application.Admin;
 using Viw.Contracts.Admin;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Viw.Application.Queries;
+using Viw.Contracts.Catalog;
+using Viw.WebApi.Admin;
 
 namespace Viw.IntegrationTests.Admin;
 
@@ -36,6 +42,8 @@ public sealed class AdminSecurityTests
     [InlineData("/api/admin/championships/11111111-1111-1111-1111-111111111111/closure")]
     [InlineData("/api/admin/users")]
     [InlineData("/api/admin/visits")]
+    [InlineData("/api/admin/wiki-reports")]
+    [InlineData("/api/admin/wiki-reports/unread")]
     public async Task Anonymous_or_monitoring_key_cannot_access_admin(string path)
     {
         // Arrange
@@ -132,6 +140,62 @@ public sealed class AdminSecurityTests
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);service.VerifyNoOtherCalls();
     }
+    [Theory]
+    [InlineData("Resolvido")]
+    [InlineData("Fechado")]
+    public async Task Wiki_reports_are_reviewed_once_and_preserve_the_decision(string status)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var key = Guid.NewGuid().ToString("N");
+        var id = Guid.NewGuid();
+        var queries = new Mock<IViwQueries>();
+        queries.Setup(q => q.PlayerByIdAsync(id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlayerResponse(id, "leo", "Leo", null));
+        using var factory = Factory(testAuthentication: true).WithWebHostBuilder(web => web
+            .ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> {
+                ["Visits:Key"] = key, ["Site:PublicBaseUrl"] = "https://portal.viw.test/"
+            }))
+            .ConfigureServices(s => {
+                s.AddSingleton(queries.Object);
+                s.RemoveAll<DbContextOptions<AdminIdentityDbContext>>();
+                s.RemoveAll<IDbContextOptionsConfiguration<AdminIdentityDbContext>>();
+                s.AddDbContext<AdminIdentityDbContext>(o => o.UseSqlite(connection));
+            }));
+        using var scope = factory.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<AdminIdentityDbContext>().Database.EnsureCreatedAsync();
+        using var client = factory.CreateClient();
+        var path = $"/internal/wiki-reports/{id}";
+        var input = new { category = "Equipe incorreta", incorrectTeams = "Aurora", details = "Não jogou em 2025." };
+        (await client.PostAsJsonAsync(path, input)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        client.DefaultRequestHeaders.Add("X-Viw-Visits", key);
+        (await client.PostAsJsonAsync(path, input)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        client.DefaultRequestHeaders.Add("X-Test-Role", "Editor");
+        const string reports = "/api/admin/wiki-reports";
+        (await client.GetFromJsonAsync<int>(reports + "/unread")).ShouldBe(1);
+        var list = await client.GetFromJsonAsync<System.Text.Json.JsonElement>(reports + "?status=Enviado");
+        list.GetProperty("portalBaseUrl").GetString().ShouldBe("https://portal.viw.test");
+        var item = list.GetProperty("items")[0];
+        item.GetProperty("incorrectTeams").GetString().ShouldBe("Aurora");
+        item.GetProperty("playerId").GetGuid().ShouldBe(id);
+        var url = $"{reports}/{item.GetProperty("id").GetGuid()}";
+        (await client.PostAsJsonAsync(url + "/read", new {})).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var csrf = await client.GetFromJsonAsync<CsrfResponse>("/api/admin/session/csrf");
+        client.DefaultRequestHeaders.Add("X-VIW-CSRF", csrf!.Token);
+        var decision = new { status, resolution = "Conferido na súmula" };
+        (await client.PostAsJsonAsync(url + "/finish", decision)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await client.PostAsJsonAsync(url + "/read", new {})).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.GetFromJsonAsync<int>(reports + "/unread")).ShouldBe(0);
+        (await client.PostAsJsonAsync(url + "/finish", new { status, resolution = " " })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await client.PostAsJsonAsync(url + "/finish", decision)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.PostAsJsonAsync(url + "/finish", new { status, resolution = "Outra decisão" })).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var reopened = await client.PostAsJsonAsync(url + "/read", new {});
+        var result = await reopened.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        result.GetProperty("status").GetString().ShouldBe(status);
+        result.GetProperty("resolution").GetString().ShouldBe(decision.resolution);
+        result.GetProperty("finishedBy").GetString().ShouldBe("Editor Teste");
+    }
+
     private sealed record CsrfResponse(string Token);
     private sealed class TestAdminHandler(IOptionsMonitor<AuthenticationSchemeOptions> options,ILoggerFactory logger,UrlEncoder encoder):AuthenticationHandler<AuthenticationSchemeOptions>(options,logger,encoder)
     {

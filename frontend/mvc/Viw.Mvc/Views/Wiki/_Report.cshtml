@@ -1,0 +1,31 @@
+@model WikiReportRequest
+<p>Os vínculos entre jogadores são manuais. Seu relato será analisado pela equipe e não altera a Wiki automaticamente. Não inclua dados pessoais ou contatos.</p>
+<div asp-validation-summary="All" role="alert"></div>
+<label>Tipo de erro (obrigatório)
+    <select asp-for="Category" required>
+        <option value="">Selecione o principal problema</option>
+        @foreach (var category in WikiReportRequest.Categories)
+        {
+            <option value="@category">@category</option>
+        }
+    </select>
+</label>
+<label>Campeonato, ano e semestre
+    <input asp-for="Edition" maxlength="200" placeholder="Ex.: Copa do Mundo 2026, 1º semestre" />
+</label>
+<label>Equipes em que jogou e que faltam no perfil
+    <input asp-for="MissingTeams" maxlength="500" placeholder="Informe os times e as respectivas edições" />
+</label>
+<label>Equipes em que não jogou, mas que aparecem aqui
+    <input asp-for="IncorrectTeams" maxlength="500" placeholder="Informe os times e as respectivas edições" />
+</label>
+<label>Outro jogador envolvido
+    <input asp-for="RelatedPlayer" maxlength="300" placeholder="Nome, apelido ou link do outro perfil" />
+</label>
+<label>O que está errado e como deveria ficar? (obrigatório)
+    <textarea asp-for="Details" rows="5" required maxlength="4000" placeholder="Se uniram dois jogadores, explique quais participações pertencem a cada um. Inclua datas, partidas, posição ou número da camisa, se souber."></textarea>
+</label>
+<label>Onde podemos conferir?
+    <textarea asp-for="Evidence" rows="2" maxlength="1000" placeholder="Ex.: link público da súmula, foto da equipe ou resultado da partida"></textarea>
+</label>
+<button type="submit" class="button button-primary">Enviar relato</button>

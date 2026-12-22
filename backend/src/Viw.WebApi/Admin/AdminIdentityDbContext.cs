@@ -28,10 +28,18 @@ public sealed class AdminIdentityDbContext(DbContextOptions<AdminIdentityDbConte
     public DbSet<SecurityEvent> SecurityEvents => Set<SecurityEvent>();
     /// <summary>Visualizações e tentativas de login dos últimos 30 dias.</summary>
     public DbSet<Visit> Visits => Set<Visit>();
+    internal DbSet<WikiReport> WikiReports => Set<WikiReport>();
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);builder.HasDefaultSchema("admin");
+        builder.Entity<WikiReport>(e => {
+            e.HasIndex(x => new { x.Status, x.CreatedAt });
+            e.ToTable(t => t.HasCheckConstraint("CK_WikiReports_Status", "[Status] IN ('Enviado','Lido','Resolvido','Fechado')"));
+            e.Property(x => x.CreatedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+            e.Property(x => x.ReadAt).HasConversion(v => v, v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
+            e.Property(x => x.FinishedAt).HasConversion(v => v, v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
+        });
         builder.Entity<Visit>(e => {
             e.HasIndex(x => x.AtUtc);
             e.Property(x => x.Path).HasMaxLength(400);

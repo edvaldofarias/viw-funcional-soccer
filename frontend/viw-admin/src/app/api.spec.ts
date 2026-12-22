@@ -20,6 +20,16 @@ describe('Sessão do Admin',()=>{
   await expect(coaches).rejects.toBeInstanceOf(HttpErrorResponse);
   expect(pending()).toBe(0);
  });
+ it('consulta a contagem sem bloquear a interface nem encerrar uma sessão posterior',async()=>{
+  const {api,http}=setup();
+  api.session.set({id:'1',email:'a@example.test',roles:['Editor']});
+  const count=api.get('admin/wiki-reports/unread',true);
+  expect(TestBed.inject(pendingRequests)()).toBe(0);
+  api.session.set({id:'2',email:'b@example.test',roles:['Administrator']});
+  http.expectOne('/api/admin/wiki-reports/unread').flush(null,{status:401,statusText:'Unauthorized'});
+  await expect(count).rejects.toBeInstanceOf(HttpErrorResponse);
+  expect(api.session()?.id).toBe('2');
+ });
  it('coleta todas as páginas do grid mantendo os filtros antes da ordenação local',async()=>{
   const {api,http}=setup();
   const result=api.all<{id:number}>('admin/sources?editionId=copa&search=Nome');

@@ -9,6 +9,13 @@ namespace Viw.WebApi.Controllers;
 [Route("api/v1/players")]
 public sealed class PlayersController(IViwQueries queries) : ReadControllerBase
 {
+    /// <summary>Retorna os três Dream Teams históricos e os pesos usados na pontuação.</summary>
+    /// <remarks>Até dois goleiros e dez jogadores de linha por time, sem repetir identidades vinculadas.</remarks>
+    [HttpGet("rankings/dream-team")]
+    [ProducesResponseType<DreamTeamResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<DreamTeamResponse>> DreamTeam(CancellationToken ct) =>
+        Ok(await queries.DreamTeamAsync(ct));
+
     /// <summary>Busca as identidades canônicas dos jogadores.</summary>
     /// <remarks>A busca ignora acentos e diferenças entre maiúsculas/minúsculas. Considera partes do nome oficial, nomes originais e apelidos de vínculos ativos, incluindo iniciais como E. Santana e pequenas diferenças de escrita com Fastenshtein. Nomes completos exatos têm prioridade sobre partes exatas, iniciais e aproximações; nome e identificador desempatarão resultados. Filtros de edição são aplicados antes da comparação e da paginação. Vários cadastros de origem não duplicam a mesma identidade; sugestões não unem pessoas automaticamente.</remarks>
     /// <param name="request">Busca opcional de até 100 caracteres, edição opcional e paginação.</param>
@@ -34,8 +41,8 @@ public sealed class PlayersController(IViwQueries queries) : ReadControllerBase
         Ok(await queries.PlayerPodiumsAsync(request, ct));
 
     /// <summary>Lista resultados, gols e hat-tricks acumulados por jogador.</summary>
-    /// <remarks>Base dos rankings de vitórias, derrotas, aproveitamento, gols e hat-tricks. Identidades com vínculo ativo somam todas as edições vinculadas em uma única linha, com o slug da Wiki; cadastros sem vínculo aparecem por edição, com slug vazio, pois nomes iguais não comprovam a mesma pessoa. Contam somente partidas encerradas. Jogos, vitórias, empates e derrotas exigem presença confirmada e ignoram pênaltis de desempate; gols e hat-tricks (três ou mais gols na mesma partida) usam os gols registrados na súmula, mesmo sem presença confirmada. Jogadores sem presença confirmada nem gols não aparecem. A ordenação é por vitórias, jogos e identificador.</remarks>
-    /// <param name="request">Edição opcional e paginação.</param>
+    /// <remarks>Identidades com vínculo ativo somam as edições vinculadas. Cadastros sem vínculo aparecem por edição, com slug vazio. Contam somente partidas encerradas. Sem filtro de fase, resultados exigem presença confirmada e ignoram pênaltis; gols e hat-tricks (três ou mais gols no jogo) usam a súmula mesmo sem presença confirmada. Com fase (First: menor ordem da edição; Knockout: fases posteriores), todos os totais exigem fase conhecida, presença confirmada e placar. Pênaltis válidos desempatam apenas nesse recorte. A ordenação é por vitórias, jogos e identificador.</remarks>
+    /// <param name="request">Edição e fase opcionais e paginação.</param>
     /// <param name="ct">Token de cancelamento associado à requisição; não é um parâmetro HTTP.</param>
     /// <returns>Página com o jogador, seus resultados, gols, hat-tricks e as edições contabilizadas.</returns>
     /// <response code="200">Página com o jogador, seus resultados, gols, hat-tricks e as edições contabilizadas. Listas podem estar vazias.</response>
@@ -44,7 +51,7 @@ public sealed class PlayersController(IViwQueries queries) : ReadControllerBase
     /// <response code="500">Falha inesperada; retorna ProblemDetails sem detalhes internos.</response>
     [HttpGet("results")]
     [ProducesResponseType<PageResponse<PlayerResultsRankingResponse>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<PageResponse<PlayerResultsRankingResponse>>> Results([FromQuery] PlayerResultsRequest request, CancellationToken ct) =>
+    public async Task<ActionResult<PageResponse<PlayerResultsRankingResponse>>> Results([FromQuery] PlayerResultsRankingRequest request, CancellationToken ct) =>
         Ok(await queries.PlayerResultsAsync(request, ct));
 
     /// <summary>Lista gols marcados e placares das equipes nas edições em que os jogadores foram definidos como goleiros.</summary>

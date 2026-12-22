@@ -58,10 +58,19 @@ public sealed class ViwApiClient(HttpClient http)
     public Task<PlayerDetailResponse?> PlayerAsync(string slug, CancellationToken ct) => ReadAsync<PlayerDetailResponse>("api/v1/players/" + Uri.EscapeDataString(slug), ct);
     public Task<PlayerConnectionsResponse?> PlayerConnectionsAsync(string slug, CancellationToken ct) =>
         ReadAsync<PlayerConnectionsResponse>("api/v1/players/" + Uri.EscapeDataString(slug) + "/connections", ct);
+    public Task<DreamTeamResponse?> DreamTeamAsync(CancellationToken ct) =>
+        ReadAsync<DreamTeamResponse>("api/v1/players/rankings/dream-team", ct);
+    public Task<RaioXRankingResponse?> RaioXRankingAsync(CancellationToken ct) =>
+        ReadAsync<RaioXRankingResponse>("api/v1/raio-x", ct);
+    public Task<RaioXProfileResponse?> RaioXProfileAsync(Guid id, bool sourceRegistration, CancellationToken ct) =>
+        ReadAsync<RaioXProfileResponse>($"api/v1/raio-x/{(sourceRegistration ? "registrations" : "players")}/{id:D}", ct);
     public Task<PageResponse<PlayerPodiumRankingResponse>?> PlayerPodiumsAsync(int page, Guid? edition, CancellationToken ct) =>
         PageAsync<PlayerPodiumRankingResponse>("api/v1/players/rankings/podium", page, ct, new() { ["editionId"] = edition?.ToString("D") }, 100);
-    public Task<PageResponse<PlayerResultsRankingResponse>?> PlayerResultsAsync(int page, Guid? edition, CancellationToken ct) =>
-        PageAsync<PlayerResultsRankingResponse>("api/v1/players/results", page, ct, new() { ["editionId"] = edition?.ToString("D") }, 100);
+    public Task<PageResponse<PlayerResultsRankingResponse>?> PlayerResultsAsync(int page, Guid? edition, PlayerResultsPhase? phase,
+        bool includeStreaks, CancellationToken ct) =>
+        PageAsync<PlayerResultsRankingResponse>("api/v1/players/results", page, ct,
+            new() { ["editionId"] = edition?.ToString("D"), ["phase"] = phase?.ToString(),
+                ["includeStreaks"] = includeStreaks ? "true" : null }, 100);
     public Task<PageResponse<GoalkeeperRankingResponse>?> GoalkeepersAsync(int page, Guid? edition, CancellationToken ct) =>
         PageAsync<GoalkeeperRankingResponse>("api/v1/players/goalkeepers", page, ct, new() { ["editionId"] = edition?.ToString("D") }, 100);
     public Task<PageResponse<PlayerHistoryResponse>?> HistoryAsync(string slug, int page, CancellationToken ct) => PageAsync<PlayerHistoryResponse>("api/v1/players/" + Uri.EscapeDataString(slug) + "/history", page, ct);

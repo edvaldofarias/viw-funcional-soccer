@@ -72,10 +72,10 @@ public sealed class ChampionshipsController(ViwApiClient api, SeoService seo) : 
     {
         var edition = await api.EditionAsync(slug, ct);
         if (edition is null) return Missing();
-        var awards = ViwApiClient.Required(await api.AwardsAsync(slug, page, ct));
-        if (BeyondPage(awards)) return Missing();
-        var pager = new Pager(PortalRoutes.Cup(edition.Edition.Slug) + "/premiacoes", page, awards.PageSize, awards.TotalCount);
-        return Page("Awards", new AwardsPage(edition, awards, pager), $"Premiações · {edition.Edition.Name}", $"Os reconhecimentos oficiais de {edition.Edition.Name}: artilharia, Ballon d’Or, craques e seleções quando confirmados.", pager.Url(page), awards.TotalCount == 0);
+        var path = PortalRoutes.Cup(edition.Edition.Slug) + "/premiacoes";
+        if (page > 1) return RedirectPermanent(path);
+        var awards = await ViwApiClient.CollectAsync<AwardResponse>(p => api.AwardsAsync(slug, p, ct));
+        return Page("Awards", new AwardsPage(edition, awards), $"Premiações · {edition.Edition.Name}", $"Os reconhecimentos oficiais de {edition.Edition.Name}: artilharia, Ballon d’Or, craques e seleções quando confirmados.", path, awards.Count == 0);
     }
 
     [HttpGet("/campeonatos/{slug}/equipes/{id:guid}/jogadores/{sourcePlayerId:guid}")]

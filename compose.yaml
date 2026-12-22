@@ -17,6 +17,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__ViwDatabase: ${ConnectionStrings__ViwDatabase:-}
       Monitoring__ApiKey: ${VIW_MONITORING_API_KEY:-}
+      Site__PublicBaseUrl: ${VIW_PUBLIC_BASE_URL:-http://localhost:5081/}
       Visits__Key: ${VIW_VISITS_KEY:-}
       Admin__BootstrapEmail: ${ADMIN_BOOTSTRAP_EMAIL:-}
       Admin__BootstrapPassword: ${ADMIN_BOOTSTRAP_PASSWORD:-}
@@ -35,6 +36,8 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ViwApi__BaseUrl: http://webapi:8080/
       Visits__Key: ${VIW_VISITS_KEY:-}
+      Google__ClientId: ${VIW_GOOGLE_CLIENT_ID:-}
+      Google__ClientSecret: ${VIW_GOOGLE_CLIENT_SECRET:-}
       Site__PublicBaseUrl: ${VIW_PUBLIC_BASE_URL:-http://localhost:5081/}
       Instagram__AccessToken: ${VIW_INSTAGRAM_ACCESS_TOKEN:-}
     depends_on:

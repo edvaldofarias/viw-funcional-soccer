@@ -9,6 +9,53 @@ namespace Viw.Mvc.Tests;
 public sealed class PortalTests
 {
     [Fact]
+    public async Task Wiki_shows_each_club_but_counts_edition_cards_once_in_the_chart()
+    {
+        await using var fixture = new PortalFixture();
+        var edition = new EditionResponse(FixtureApi.EditionId, Guid.Empty, FixtureApi.Slug, "Liga", 2026, 1, "Archived", "UTC", null, null);
+        var first = new TeamResponse(FixtureApi.HomeId, "Aurora", null);
+        var second = new TeamResponse(FixtureApi.AwayId, "Estrela", null);
+        var entry = new PlayerHistoryResponse(edition, first, "Reis", DateTimeOffset.UtcNow, null,
+            Statistics: new(2, 1, 0, 3, 0, 0), Results: new(first, 3, 2, 1, 0, 6, 3), Discipline: new(4, 1));
+        fixture.Api.PlayerHistory = [entry, entry, entry with {
+            Team = second, Statistics = new(1, 0, 0, 2, 0, 0), Results = new(second, 2, 1, 0, 1, 3, 3)
+        }];
+        using var client = fixture.CreateClient();
+        var html = await client.GetStringAsync("/wiki/jogadores/leo-reis");
+        var clubs = Regex.Match(html, """<ul class="wiki-clubs">[\s\S]*?</ul>""").Value;
+        Regex.Matches(clubs, "<li>").Count.ShouldBe(2);
+        clubs.ShouldContain("3 (2)");
+        clubs.ShouldContain("2 (1)");
+        var bar = Regex.Matches(html, """<li data-played="[^>]+>""").ShouldHaveSingleItem().Value;
+        foreach (var (metric, value) in new[] { ("played", 5), ("goals", 3), ("wins", 3), ("draws", 1), ("losses", 1), ("yellow", 4), ("red", 1) })
+            bar.ShouldContain($"data-{metric}=\"{value}\"");
+    }
+
+    [Fact]
+    public async Task Wiki_accepts_one_report_per_submission_and_preserves_invalid_input()
+    {
+        await using var fixture = new PortalFixture();
+        fixture.Api.PlayerHistory = [];
+        using var client = fixture.CreateClient(new() { AllowAutoRedirect = false });
+        var html = await client.GetStringAsync("/wiki/jogadores/leo-reis");
+        var path = $"/wiki/jogadores/{FixtureApi.PlayerId:D}/relatar";
+        html.ShouldContain($"action=\"{path}#relatar\"");
+        Regex.Matches(html, """<dialog id="relatar"[^>]*>[\s\S]*?<form class="wiki-report"[\s\S]*?</form>\s*</div>\s*</dialog>""").Count.ShouldBe(1);
+        var fields = new Dictionary<string, string> { ["Category"] = "Equipe ausente", ["MissingTeams"] = "Aurora" };
+        (await client.PostAsync(path, new FormUrlEncodedContent(fields))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        fields["__RequestVerificationToken"] = Regex.Match(html, """name="__RequestVerificationToken"[^>]*value="([^"]+)""").Groups[1].Value;
+        var invalid = await client.PostAsync(path, new FormUrlEncodedContent(fields));
+        invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await invalid.Content.ReadAsStringAsync()).ShouldContain("value=\"Aurora\"");
+        fields["Details"] = "Falta o Aurora em 2025.";
+        var sent = await client.PostAsync(path, new FormUrlEncodedContent(fields));
+        sent.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        sent.Headers.Location!.OriginalString.ShouldBe("/wiki/jogadores/leo-reis#relatar");
+        fixture.Api.Requests.Count(x => x.StartsWith("/internal/wiki-reports/")).ShouldBe(1);
+        (await client.GetStringAsync(sent.Headers.Location)).ShouldContain("Relato enviado.");
+    }
+
+    [Fact]
     public async Task Games_open_the_first_round_without_the_old_wiki_page()
     {
         await using var fixture = new PortalFixture();
@@ -37,7 +84,7 @@ public sealed class PortalTests
                 .Select(x => $"{x.Groups[1].Value}|{x.Groups[2].Value}").ToArray();
         }
         var main = Links("Navegação principal");
-        main.ShouldBe(new[] { "/|Início", "/campeonatos|Campeonatos", "/estatisticas|Estatísticas", "/versus|Versus", "/wiki|Wiki VIW" });
+        main.ShouldBe(new[] { "/|Início", "/campeonatos|Campeonatos", "/estatisticas|Estatísticas", "/raio-x|RAIO-X", "/versus|Versus", "/wiki|Wiki VIW" });
         Links("Navegação do rodapé").ShouldBe(main);
     }
 
@@ -265,6 +312,41 @@ public sealed class PortalTests
         table.ShouldNotContain("sem confirmação");
         table.ShouldNotContain("parciais");
         table.ShouldNotContain("pendências");
+    }
+
+    [Fact]
+    public async Task Selection_orders_positions_and_lists_unmarked_players_last()
+    {
+        await using var fixture = new PortalFixture();
+        string?[] positions = [null, "Atacante", "Ala", "Meia", "Zagueiro", "Goleiro", "Meio-campo", "Goleiro"];
+        fixture.Api.EditionAwards = positions.Select((position, i) => new AwardResponse(Guid.NewGuid(),
+            "selection-championship", "Seleção do campeonato", "Championship", null, null, Guid.NewGuid(),
+            $"Jogador {i}", null, null, position, DateTimeOffset.UtcNow)).ToArray();
+        using var client = fixture.CreateClient();
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync($"/campeonatos/{FixtureApi.Slug}/premiacoes"));
+        Regex.Matches(html, "<span class=\"status\">([^<]+)</span>").Select(m => m.Groups[1].Value)
+            .ShouldBe(new[] { "Goleiro", "Goleiro", "Zagueiro", "Meia", "Meio-campo", "Ala", "Atacante", "Jogador de linha" });
+    }
+
+    [Fact]
+    public async Task Selection_shows_one_poster_and_both_players()
+    {
+        await using var fixture = new PortalFixture();
+        var photo = Guid.NewGuid();
+        var award = new AwardResponse(Guid.NewGuid(), "selection-championship", "Seleção do campeonato", "Championship",
+            null, null, FixtureApi.PlayerId, "Primeiro goleiro", null, null, "Goleiro", DateTimeOffset.UtcNow) { SelectionPhotoId = photo };
+        var match = award with { Code = "official-match-mvp", MatchId = Guid.NewGuid(), SelectionPhotoId = null, Position = null };
+        fixture.Api.EditionAwards = [award, .. Enumerable.Range(1, 25).Select(i => match with { Id = Guid.NewGuid(), PlayerName = $"Craque {i}" }),
+            award with { Id = Guid.NewGuid(), SourcePlayerId = Guid.NewGuid(), PlayerName = "Segundo goleiro" }];
+        using var client = fixture.CreateClient();
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync($"/campeonatos/{FixtureApi.Slug}/premiacoes"));
+        Regex.Matches(html, $"<img src=\"/imagens/selections/{photo}\"").Count.ShouldBe(1);
+        Regex.Matches(html, "<h3>Seleção do campeonato</h3>").Count.ShouldBe(1);
+        Regex.Matches(html, "<h3>Craque da partida</h3>").Count.ShouldBe(1);
+        html.IndexOf("Segundo goleiro", StringComparison.Ordinal).ShouldBeLessThan(html.IndexOf("<h3>Craque da partida", StringComparison.Ordinal));
+        html.ShouldContain("Craque 25");
+        html.ShouldContain("Primeiro goleiro");
+        html.ShouldContain("Segundo goleiro");
     }
 
     [Fact]
@@ -763,7 +845,7 @@ public sealed class PortalTests
         // Act
         var html = await client.GetStringAsync(path);
         // Assert
-        html.ShouldMatch("""<th(?: scope="col")?>Jogos</th>""");
+        html.ShouldContain("""<abbr title="Jogos">J</abbr>""");
         html.ShouldNotContain("Presença");
         html.ShouldNotContain("presença");
     }

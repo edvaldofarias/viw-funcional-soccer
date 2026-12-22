@@ -10,6 +10,11 @@ namespace Viw.WebApi.Controllers;
 [ApiController, Route("api/media")]
 public sealed class MediaController(ViwDbContext db, MediaReader reader, IOptions<MediaOptions> options) : ControllerBase
 {
+    /// <summary>Arte da seleção confirmada do campeonato.</summary>
+    [HttpGet("selections/{id:guid}"), ResponseCache(NoStore = true)]
+    public async Task<IActionResult> Selection(Guid id, [FromServices] Viw.Application.Admin.IAdminService service, CancellationToken ct) =>
+        await service.SelectionPhotoAsync(id, true, ct) is { } bytes ? File(bytes, "image/jpeg") : NotFound();
+
     /// <summary>Retorna foto/escudo/capa do jogador, equipe ou campeonato; 302 para Firebase como alternativa e 404 sem imagem.</summary>
     /// <remarks>kind aceita players, teams ou editions. editionId seleciona a foto histórica do jogador; cover seleciona a capa da edição. Não aceita URLs ou chaves de arquivo fornecidas pelo cliente.</remarks>
     [HttpGet("{kind}/{id:guid}")]

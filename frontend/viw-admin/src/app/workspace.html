@@ -50,11 +50,78 @@
                 página<input class="form-control" name="personSlug" [(ngModel)]="personForm.slug" required
                     maxlength="100" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label></div>
         <p class="hint">O nome da fonte importada permanece preservado. Alterar o slug muda o endereço por nome; links
-            por identidade continuam resolvendo o perfil.</p><label>Motivo<textarea class="form-control"
+            por identidade continuam resolvendo o perfil.</p>
+        @if(person && section()==='players'){
+            <section class="review" aria-labelledby="links-heading">
+                <h3 id="links-heading" class="h5">Campeonatos vinculados ({{links().length}})</h3>
+                <p>Um cadastro por edição. Remover desfaz apenas o vínculo. As alterações só valem após salvar.</p>
+                @for(s of links();track s.id){
+                    <div class="d-flex gap-2 align-items-center flex-wrap border-bottom py-2">
+                        <viw-player-photo [sourceId]="s.id" [name]="s.name"/>
+                        <div class="flex-grow-1 text-break">
+                            <strong>{{editionName(s.editionId)}}</strong>
+                            <small class="d-block">{{s.name}} · {{s.position || 'Jogador de linha'}}</small>
+                            <small class="source-team">{{teamNames(s)}}</small>
+                            @if(!s.playerId){<span class="badge">Novo vínculo</span>}
+                        </div>
+                        <button type="button" class="secondary" [disabled]="busy()" (click)="removeLink(s)">Remover</button>
+                    </div>
+                }
+                @for(s of removedLinks();track s.id){
+                    <div class="d-flex gap-2 align-items-center flex-wrap py-2">
+                        <span class="flex-grow-1">A remover: {{s.name}} · {{editionName(s.editionId)}}</span>
+                        <button type="button" class="secondary" [disabled]="busy()||!!linkedEdition(s)" (click)="addLink(s)">Desfazer</button>
+                    </div>
+                }
+                @if(!links().length){<p role="alert">Adicione um cadastro para manter a identidade na Wiki.</p>}
+            </section>
+            <fieldset [disabled]="busy()">
+                <legend class="h5">Adicionar vínculo</legend>
+                <p class="hint">Busque entre os cadastros sem vínculo. Para substituir um cadastro da mesma edição, remova o atual primeiro.</p>
+                <div class="form-grid">
+                    <label>Nome ou apelido na origem
+                        <input class="form-control" name="linkSearch" maxlength="100" [(ngModel)]="linkSearch" (ngModelChange)="candidates.set(null)"
+                            (keydown.enter)="$event.preventDefault(); searchLinks()">
+                    </label>
+                    <label>Campeonato
+                        <select class="form-select" name="linkEdition" [(ngModel)]="linkEdition" (ngModelChange)="candidates.set(null)">
+                            <option value="">Todas as edições</option>
+                            @for(e of editions();track e.id){<option [value]="e.id">{{editionName(e.id)}}</option>}
+                        </select>
+                    </label>
+                </div>
+                <button type="button" class="mt-2" [disabled]="!linkSearch.trim()&&!linkEdition" (click)="searchLinks()">Buscar</button>
+                @if(candidates();as results){
+                    <p class="hint" role="status">{{results.totalCount}} cadastro(s) disponível(is) · Página {{results.page}}</p>
+                    @for(s of results.items;track s.id){
+                        <div class="d-flex gap-2 align-items-center flex-wrap border-bottom py-2">
+                            <viw-player-photo [sourceId]="s.id" [name]="s.name"/>
+                            <div class="flex-grow-1 text-break">
+                                <strong>{{s.name}}</strong>
+                                <small class="d-block">{{editionName(s.editionId)}} · {{s.position || 'Jogador de linha'}}</small>
+                                <small class="source-team">{{teamNames(s)}}</small>
+                            </div>
+                            @if(linkedEdition(s);as current){
+                                <span class="badge">{{current.id===s.id?'Selecionado':'Edição já vinculada'}}</span>
+                            } @else {
+                                <button type="button" (click)="addLink(s)">Adicionar</button>
+                            }
+                        </div>
+                    }
+                    @if(results.totalCount>30){
+                        <div class="actions">
+                            <button type="button" class="secondary" [disabled]="results.page===1" (click)="searchLinks(results.page-1)">Anterior</button>
+                            <button type="button" class="secondary" [disabled]="results.page*30>=results.totalCount" (click)="searchLinks(results.page+1)">Próxima</button>
+                        </div>
+                    }
+                }
+            </fieldset>
+        }
+        <label>Motivo<textarea class="form-control"
                 name="personReason" [(ngModel)]="personForm.reason" required minlength="5"
                 maxlength="200"></textarea></label>
         <p class="error" role="alert">{{error()}}</p>
-        <div class="actions"><button [disabled]="busy()||personEdit.invalid">
+        <div class="actions"><button [disabled]="busy()||personEdit.invalid||(section()==='players'&&linksChanged()&&!links().length)">
                 @if(busy()){<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Salvando…}
                 @else{ {{person?'Salvar alteração':'Cadastrar técnico'}} }
             </button><button type="button" class="btn btn-outline-primary secondary" [disabled]="busy()" (click)="clear()">Cancelar</button></div>
@@ -109,7 +176,7 @@
 @if(section()==='awards'&&editionId){
 <p class="intro">Estes são os registros editoriais de premiações. No portal, uma copa encerrada também reconhece como artilheiros todos os líderes empatados em gols; esse reconhecimento não cria registros nesta lista. Os demais prêmios dependem de confirmação editorial.</p>
 <div class="panel table-wrap table-responsive">
-    <table class="table table-hover align-middle" [viwDataTable]="awards()">
+    <table class="table table-hover align-middle" [viwDataTable]="awardRows()">
         <thead>
             <tr>
                 <th>Prêmio</th>
@@ -119,24 +186,26 @@
                 <th data-dt-order="disable">Ações</th>
             </tr>
         </thead>
-        <tbody>@for(a of awards();track a.id){<tr>
+        <tbody>@for(row of awardRows();track row.award.id){@let a = row.award;<tr>
                 <td>{{categoryName(a.definitionId)}}</td>
-                <td>{{a.recipientName||'Destinatário indisponível'}}</td>
-                <td>{{a.position||'—'}}</td>
-                <td>{{a.status==='Confirmed'?'Confirmado':a.status==='Revoked'?'Revogado':'Rascunho'}}</td>
-                <td><button class="btn btn-link quiet" (click)="editAward(a)" [disabled]="busy()">Editar /
-                        revogar</button></td>
+                <td [attr.data-search]="row.search">{{row.recipients}}</td>
+                <td>{{row.position}}</td>
+                <td>{{row.status}}</td>
+                <td><button class="btn btn-link quiet" (click)="editAward(a)" [disabled]="busy()">
+                    {{isSelection(a.definitionId)?'Editar seleção':'Editar / revogar'}}</button></td>
             </tr>}</tbody>
     </table>
 </div>
 <section class="panel editor">
-    <h2>{{editingId?'Editar premiação':'Nova premiação'}}</h2>
+    <h2>{{isSelection(awardForm.definitionId)?'Montar seleção':editingId?'Editar premiação':'Nova premiação'}}</h2>
     <form #awardEdit="ngForm" (ngSubmit)="saveAward()">
         <div class="form-grid"><label>Categoria<select class="form-select" name="definitionId"
-                    [(ngModel)]="awardForm.definitionId" (ngModelChange)="changeDefinition()" required>
+                    [(ngModel)]="awardForm.definitionId" (ngModelChange)="changeDefinition()" [disabled]="busy()" required>
                     <option value="">Selecione</option>@for(d of definitions();track d.id){<option [value]="d.id">
                         {{d.name}}</option>}
-                </select></label><label>Situação<select class="form-select" name="status"
+                </select></label>
+            @if(!isSelection(awardForm.definitionId)){
+            <label>Situação<select class="form-select" name="status"
                     [(ngModel)]="awardForm.status">
                     <option value="Draft">Rascunho</option>
                     <option value="Confirmed">Confirmado</option>
@@ -154,7 +223,14 @@
                 </select></label>}
             @if(definition()?.code?.startsWith('selection-')){<label>Posição na seleção<input class="form-control"
                     name="position" [(ngModel)]="awardForm.position" required maxlength="100"
-                    placeholder="Ex.: goleiro, defesa, ataque"></label>}</div>
+                    placeholder="Ex.: goleiro, defesa, ataque"></label>}
+            }
+        </div>
+        @if(isSelection(awardForm.definitionId)){
+            <viw-championship-selection [editionId]="editionId" [definitionId]="awardForm.definitionId"
+                [awards]="awards()" [busy]="busy()" (save)="saveSelection($event)" />
+            <button type="button" class="secondary" [disabled]="busy()" (click)="clear()">Cancelar</button>
+        } @else {
         <div class="toolbar"><label>Buscar {{definition()?.recipientKind==='Coach'?'técnico':'jogador'}}<input
                     class="form-control" name="recipientSearch" [(ngModel)]="targetSearch"
                     maxlength="100"></label><button type="button" class="btn btn-outline-primary secondary"
@@ -167,6 +243,7 @@
         <div class="actions"><button [disabled]="busy()||awardEdit.invalid||!target">Salvar premiação</button><button
                 class="btn btn-outline-primary secondary" type="button" (click)="clear()">Limpar / novo prêmio</button>
         </div>
+        }
     </form>
 </section>
 }

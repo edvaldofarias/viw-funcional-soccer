@@ -28,10 +28,28 @@ public sealed class PlayerRequest : PageRequest
 }
 
 /// <summary>Filtro de edição e paginação dos resultados acumulados por jogador.</summary>
-public sealed class PlayerResultsRequest : PageRequest
+public class PlayerResultsRequest : PageRequest
 {
     /// <summary>GUID interno opcional da edição; sem ele, identidades unificadas somam todas as edições vinculadas.</summary>
     public Guid? EditionId { get; set; }
+}
+
+/// <summary>Recorte dos resultados por fase de cada edição.</summary>
+public enum PlayerResultsPhase
+{
+    /// <summary>Fase de menor ordem.</summary>
+    First,
+    /// <summary>Todas as fases posteriores à primeira.</summary>
+    Knockout
+}
+
+/// <summary>Resultados gerais ou apenas jogos com placar e presença confirmada em uma fase.</summary>
+public sealed class PlayerResultsRankingRequest : PlayerResultsRequest
+{
+    /// <summary>First: primeira fase. Knockout: mata-mata. Quando informado, pênaltis válidos decidem empates.</summary>
+    [EnumDataType(typeof(PlayerResultsPhase))] public PlayerResultsPhase? Phase { get; set; }
+    /// <summary>Inclui as maiores sequências individuais no recorte consultado, sem reiniciar por edição.</summary>
+    public bool IncludeStreaks { get; set; }
 }
 
 /// <summary>Estados de partida aceitos pelo filtro público.</summary>

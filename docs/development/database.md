@@ -1,5 +1,7 @@
 # Banco de dados e migrations
 
+`AddSelectionPhoto` cria `viw.SelectionPhoto` sem alterar `AwardGrant`. Uma edição possui zero ou uma foto: `EditionId` (`uniqueidentifier`, PK e FK para `ChampionshipEdition.Id`, exclusão restrita) identifica a edição; `PhotoId` (`uniqueidentifier`, índice único) muda na substituição e identifica a imagem nas URLs; `Jpeg` (`varbinary(max)`) guarda a imagem reprocessada. As três colunas são obrigatórias, sem valor padrão. A ausência de foto corresponde à ausência da linha. Aplicar antes de atualizar a API. O rollback remove a tabela e suas imagens, não os prêmios.
+
 A solução usa EF Core 10 com SQL Server e migrations versionadas em `backend/src/Viw.Infrastructure/Persistence/Migrations`. Não usar `EnsureCreated`, SQL manual para modelar tabelas ou migrations automáticas no startup dos hosts.
 
 `ImportOfficialResultOrder` adiciona `TeamEntry.SourceResultOrder` opcional e não negativo, sem alterar partidas ou dados existentes. Aplicar a migration antes de atualizar API/Worker e executar uma importação com o mapper `copafacil-v10` para preencher a ordem oficial a partir de `teams.*.col`; não requer recriar o banco nem apagar volumes.

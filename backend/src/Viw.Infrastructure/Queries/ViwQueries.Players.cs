@@ -3,6 +3,7 @@ using Viw.Contracts.Catalog;
 using Viw.Domain.Competition;
 using Viw.Domain.Competition.Enum;
 using Viw.Infrastructure.Statistics;
+using Viw.Infrastructure.Persistence;
 
 namespace Viw.Infrastructure.Queries;
 
@@ -175,7 +176,12 @@ public sealed partial class ViwQueries
             orderby grant.ConfirmedAt descending, grant.Id
             select new AwardResponse(grant.Id, definition.Code, definition.Name, definition.Scope.ToString(), grant.MatchId,
                 grant.RoundId, grant.SourcePlayerId, player == null ? null : player.OriginalName, grant.CoachId,
-                coach == null ? null : coach.DisplayName, grant.Position, grant.ConfirmedAt, false);
+                coach == null ? null : coach.DisplayName, grant.Position, grant.ConfirmedAt, false)
+            {
+                SelectionPhotoId = definition.Code == "selection-championship"
+                    ? db.Set<SelectionPhoto>().Where(x => x.EditionId == grant.EditionId).Select(x => (Guid?)x.PhotoId).FirstOrDefault()
+                    : null
+            };
         var page = await PageAsync(query, request, ct);
         var automatic = await AutomaticTopScorersAsync(db.ChampionshipEditionRecords.Where(x => x.Id == edition.Id), ct);
         var extra = automatic.Skip(Math.Max(0, Offset(request) - page.TotalCount)).Take(request.PageSize - page.Items.Count);

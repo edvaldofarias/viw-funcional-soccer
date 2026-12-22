@@ -12,6 +12,15 @@ namespace Viw.WebApi.Admin;
 public sealed class AdminCatalogController(IAdminService service) : ControllerBase
 {
     private string Actor=>User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+    /// <summary>Substitui a seleção da edição, incluindo posições e arte oficial.</summary>
+    [HttpPut("championships/{id:guid}/selection"), RequestSizeLimit(1024 * 1024)]
+    public Task Selection(Guid id, SelectionCommand command, CancellationToken ct) =>
+        service.SaveSelectionAsync(id, command, Actor, ct);
+
+    /// <summary>Prévia da seleção, inclusive em rascunho.</summary>
+    [HttpGet("selection-photos/{id:guid}")]
+    public async Task<IActionResult> SelectionPhoto(Guid id, CancellationToken ct) =>
+        await service.SelectionPhotoAsync(id, false, ct) is { } bytes ? File(bytes, "image/jpeg") : NotFound();
     /// <summary>Consulta o resultado previsto e eventuais impedimentos para encerrar a edição.</summary>
     [Authorize(Policy=AdminSetup.OwnerPolicy), HttpGet("championships/{id:guid}/closure")]
     public async Task<IActionResult> Closure(Guid id,CancellationToken ct)=>Ok(await service.EditionClosureAsync(id,ct));
@@ -23,7 +32,7 @@ public sealed class AdminCatalogController(IAdminService service) : ControllerBa
     [HttpGet("players")] public async Task<IActionResult> Players([StringLength(100)] string? search,[Range(1,100000)] int page=1,CancellationToken ct=default,Guid? editionId=null)=>Ok(await service.PeopleAsync(false,search,page,ct,editionId));
     /// <summary>Busca técnicos canônicos paginados.</summary>
     [HttpGet("coaches")] public async Task<IActionResult> Coaches([StringLength(100)] string? search,[Range(1,100000)] int page=1,CancellationToken ct=default)=>Ok(await service.PeopleAsync(true,search,page,ct));
-    /// <summary>Edita nome, slug e foto oficial do jogador com motivo e controle de concorrência.</summary>
+    /// <summary>Edita nome, slug, foto e, se informados, vínculos do jogador na mesma transação, com motivo e versão.</summary>
     [HttpPut("players/{id:guid}")] public async Task<IActionResult> Player(Guid id,PersonCommand c,CancellationToken ct)=>Ok(await service.UpdatePersonAsync(false,id,c,Actor,ct));
     /// <summary>Edita nome, slug e foto oficial do técnico.</summary>
     [HttpPut("coaches/{id:guid}")] public async Task<IActionResult> Coach(Guid id,PersonCommand c,CancellationToken ct)=>Ok(await service.UpdatePersonAsync(true,id,c,Actor,ct));

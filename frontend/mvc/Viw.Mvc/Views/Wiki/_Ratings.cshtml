@@ -1,0 +1,81 @@
+@model WikiPlayerPage
+@{
+    var player = Model.Player.Player;
+    var signedIn = User.Identity?.IsAuthenticated == true;
+}
+<section id="avaliacoes">
+    <h2>Avaliações da comunidade</h2>
+    @if (TempData["RatingSaved"] is Guid saved && saved == player.Id)
+    {
+        <p role="status"><strong>Avaliação salva.</strong> Você pode editar suas notas quando quiser.</p>
+    }
+    @if (Model.Ratings is { } ratings)
+    {
+        var mine = ratings.Mine;
+        (string Field, string Label, string Hint, double Average, int? Value)[] criteria = [
+            (nameof(PlayerScores.Group), "Bom de grupo", "Ajuda os colegas e mantém o time unido.", ratings.Group, mine?.Group),
+            (nameof(PlayerScores.Skill), "Bom de bola", "Tem domínio da bola e boa técnica.", ratings.Skill, mine?.Skill),
+            (nameof(PlayerScores.Pressure), "Pipoqueiro", "Quanto maior a nota, mais sente a pressão em jogos decisivos.", ratings.Pressure, mine?.Pressure),
+            (nameof(PlayerScores.Effort), "Raça", "Disputa cada lance até o fim.", ratings.Effort, mine?.Effort),
+            (nameof(PlayerScores.FairPlay), "Fair play", "Respeita adversários e arbitragem.", ratings.FairPlay, mine?.FairPlay),
+            (nameof(PlayerScores.Vision), "Visão de jogo", "Enxerga espaços e cria oportunidades.", ratings.Vision, mine?.Vision)
+        ];
+        <p>@(ratings.Count switch { 0 => "Ainda não há avaliações.", 1 => "1 avaliação", _ => $"{ratings.Count} avaliações" })
+            · Opiniões da comunidade, não estatísticas oficiais.</p>
+        <div class="rating-summary">
+            @foreach (var item in criteria)
+            {
+                <div>
+                    <strong>@item.Label</strong>
+                    <span class="rating-score"><span aria-hidden="true">★</span> @(ratings.Count > 0 ? $"{item.Average:F1} / 5" : "Sem nota")</span>
+                    <small>@item.Hint</small>
+                </div>
+            }
+        </div>
+        @if (signedIn && Model.LoginEnabled)
+        {
+            <form method="post" asp-controller="Ratings" asp-action="Vote" asp-route-id="@player.Id" class="rating-form">
+                <h3>@(mine is null ? $"Avaliar {player.Name}" : "Editar minha avaliação")</h3>
+                <p>Escolha de 0 a 5 estrelas em cada critério. Zero conta como nota. Salvar novamente substitui seu voto.</p>
+                @foreach (var item in criteria)
+                {
+                    <fieldset>
+                        <legend>@item.Label</legend>
+                        <div class="rating-stars">
+                            @for (var n = 0; n <= 5; n++)
+                            {
+                                <label>
+                                    <input class="sr-only" type="radio" name="@item.Field" value="@n" required checked="@(item.Value == n)" />
+                                    <span aria-hidden="true">@(n == 0 ? "0" : "★")</span>
+                                    <span class="sr-only">@n @(n == 1 ? "estrela" : "estrelas")</span>
+                                </label>
+                            }
+                        </div>
+                    </fieldset>
+                }
+                <button type="submit" class="button button-primary">@(mine is null ? "Enviar avaliação" : "Salvar alterações")</button>
+            </form>
+        }
+        else if (Model.LoginEnabled)
+        {
+            <p>Entre com o Google para avaliar de 0 a 5 estrelas. Cada conta tem um voto por jogador e pode editá-lo. Seu nome e e-mail não são publicados.</p>
+            <form method="post" asp-controller="Ratings" asp-action="Login" asp-route-id="@player.Id">
+                <button class="button button-quiet" type="submit">Entrar com o Google</button>
+            </form>
+        }
+        else
+        {
+            <p>O login com o Google ainda não está disponível para votar.</p>
+        }
+    }
+    else
+    {
+        <p role="alert">Não foi possível carregar as avaliações agora. Tente novamente mais tarde.</p>
+    }
+    @if (signedIn)
+    {
+        <form method="post" asp-controller="Ratings" asp-action="Logout" asp-route-id="@player.Id">
+            <button type="submit" class="button button-quiet">Sair da conta no portal</button>
+        </form>
+    }
+</section>

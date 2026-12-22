@@ -1,0 +1,61 @@
+@model RaioXRankingResponse
+@section Styles {
+    <link rel="stylesheet" href="~/css/raio-x.css" asp-append-version="true" />
+}
+@{
+    var groups = new (string Id, string Title, string Description, (PlayerResponse Player, long Count, string Unit)[] Entries)[]
+    {
+        ("artilheiros", "Maiores artilheiros", "Quem mais marcou gols nas partidas encerradas.",
+            Model.Scorers.Select(x => (x.Player, x.Goals, x.Goals == 1 ? "gol" : "gols")).ToArray()),
+        ("goleiros", "Goleiros com mais jogos", "Quem mais jogou em edições em que estava cadastrado como goleiro.",
+            Model.Goalkeepers.Select(x => (x.Player, x.Statistics.Played, x.Statistics.Played == 1 ? "jogo" : "jogos")).ToArray())
+    };
+}
+<div class="raiox">
+    <header class="raiox-intro">
+        <div class="shell">
+            <p class="raiox-kicker">ESPECIAL · HISTÓRIA DA VIW</p>
+            <h1>RAIO<span>-X</span></h1>
+            <p class="raiox-lead">Os gols, as defesas e as pessoas que marcaram nossas copas.</p>
+            <nav class="raiox-jumps" aria-label="Rankings do RAIO-X">
+                <a href="#artilheiros">Ver artilheiros</a>
+                <a href="#goleiros">Ver goleiros</a>
+            </nav>
+        </div>
+    </header>
+    @foreach (var group in groups)
+    {
+        <section id="@group.Id" class="shell raiox-section" aria-labelledby="titulo-@group.Id">
+            <p class="raiox-kicker">TOP 10</p>
+            <h2 id="titulo-@group.Id">@group.Title</h2>
+            <p class="raiox-lead">@group.Description</p>
+            @if (group.Entries.Length == 0)
+            {
+                <p class="raiox-note">Ainda não há registros para este ranking.</p>
+            }
+            else
+            {
+                <ol class="raiox-grid raiox-ranking">
+                    @for (var i = 0; i < group.Entries.Length; i++)
+                    {
+                        var entry = group.Entries[i];
+                        var source = string.IsNullOrEmpty(entry.Player.Slug);
+                        <li>
+                            <a class="raiox-card" href="@PortalRoutes.RaioXProfile(entry.Player.Id, source)">
+                                <span class="raiox-card-image">
+                                    <viw-avatar name="@entry.Player.Name" kind="@(source ? "sourceplayers" : "players")"
+                                                entity-id="@entry.Player.Id" class="raiox-card-portrait" />
+                                    <span class="raiox-place" aria-hidden="true">@((i + 1).ToString("00"))</span>
+                                </span>
+                                <span class="raiox-card-caption">
+                                    <strong>@entry.Player.Name</strong>
+                                    <span>@entry.Count.ToString("N0") @entry.Unit</span>
+                                </span>
+                            </a>
+                        </li>
+                    }
+                </ol>
+            }
+        </section>
+    }
+</div>

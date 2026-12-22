@@ -7,13 +7,16 @@ namespace Viw.Mvc.Tests;
 public sealed class HistoricalStatisticsTests
 {
     [Theory]
-    [InlineData("/estatisticas/goleadas", "Geral", "goleadas")]
+    [InlineData("/estatisticas/goleadas", "Partidas", "")]
+    [InlineData("/estatisticas/dream-team", "Jogadores", PlayerCategories)]
     [InlineData("/estatisticas/copas-artilheiros", "Copas", "copas-gols,copas-cartoes,copas-artilheiros")]
     [InlineData("/estatisticas/copas-cartoes", "Copas", "copas-gols,copas-cartoes,copas-artilheiros")]
     [InlineData("/estatisticas/trios", "Jogadores", PlayerCategories)]
     [InlineData("/estatisticas/gols-por-jogo", "Jogadores", PlayerCategories)]
     [InlineData("/estatisticas/goleiros-menos-vazados", "Jogadores", PlayerCategories)]
     [InlineData("/estatisticas/mais-campeoes", "Jogadores", PlayerCategories)]
+    [InlineData("/estatisticas/vitorias-primeira-fase", "Jogadores", PlayerCategories)]
+    [InlineData("/estatisticas/vitorias-segunda-fase", "Jogadores", PlayerCategories)]
     [InlineData("/estatisticas", "Times", "campanhas,ataques,defesas,sem-sofrer,invencibilidade,sem-vitoria,cartoes-equipes")]
     [InlineData("/estatisticas/sem-vitoria", "Times", "campanhas,ataques,defesas,sem-sofrer,invencibilidade,sem-vitoria,cartoes-equipes")]
     public async Task Historical_navigation_switches_groups_and_lists_only_the_active_group_categories(
@@ -24,19 +27,60 @@ public sealed class HistoricalStatisticsTests
         var html = WebUtility.HtmlDecode(await client.GetStringAsync(path));
         string Href(string id) => id == "campanhas" ? "/estatisticas" : "/estatisticas/" + id;
         var groups = Regex.Match(html, """<nav class="segment-nav historical-switch" aria-label="Grupos de estatística">[\s\S]*?</nav>""").Value;
-        Regex.Matches(groups, "<a [^>]*>([^<]*)</a>").Select(x => x.Groups[1].Value).ShouldBe(["Geral", "Copas", "Jogadores", "Times"]);
-        foreach (var target in new[] { "goleadas", "copas-gols", "artilheiros", "campanhas" })
+        Regex.Matches(groups, "<a [^>]*>([^<]*)</a>").Select(x => x.Groups[1].Value).ShouldBe(["Partidas", "Copas", "Jogadores", "Times"]);
+        foreach (var target in new[] { "goleadas", "copas-gols", "vitorias", "campanhas" })
             groups.ShouldContain($"href=\"{Href(target)}\"");
         Regex.Matches(groups, "aria-current").Count.ShouldBe(1);
         Regex.IsMatch(groups, $"""<a class="active" aria-current="true" href="[^"]*">{group}</a>""").ShouldBeTrue();
-        var nav = Regex.Match(html, """<nav class="shell cup-nav historical-nav" aria-label="Tipos de estatística">[\s\S]*?</nav>""").Value;
+        if (categories.Length == 0) {
+            html.ShouldNotContain("historical-menu");
+            return;
+        }
+        var nav = Regex.Match(html, """<nav class="historical-nav" aria-label="Tipos de estatística">[\s\S]*?</nav>""").Value;
         Regex.Matches(nav, "href=\"([^\"]*)\"").Select(x => x.Groups[1].Value).ShouldBe(categories.Split(',').Select(Href));
-        nav.ShouldContain($"aria-current=\"page\" href=\"{path}\"");
+        var active = path.StartsWith("/estatisticas/vitorias-", StringComparison.Ordinal) ? "/estatisticas/vitorias" : path;
+        nav.ShouldContain($"aria-current=\"page\" href=\"{active}\"");
         html.IndexOf("historical-switch", StringComparison.Ordinal).ShouldBeLessThan(html.IndexOf("historical-nav", StringComparison.Ordinal));
         html.ShouldNotContain("header-search");
     }
 
-    private const string PlayerCategories = "artilheiros,mais-campeoes,gols,gols-por-jogo,hat-tricks,goleiros-menos-vazados,goleiros-artilheiros,duplas,trios,vitorias,derrotas,aproveitamento,cartoes-jogadores";
+    private const string PlayerCategories = "vitorias,derrotas,aproveitamento,invencibilidade-jogadores,sem-vitoria-jogadores,artilheiros,gols,gols-por-jogo,hat-tricks,duplas,trios,goleiros-menos-vazados,goleiros-artilheiros,mais-campeoes,cartoes-jogadores,dream-team";
+
+    [Theory]
+    [InlineData("primeira-fase", "vitorias-primeira-fase")]
+    [InlineData("mata-mata", "vitorias-segunda-fase")]
+    public async Task Wins_filter_preserves_search_and_edition_and_links_to_compatible_rankings(string phase, string category)
+    {
+        await using var fixture = new PortalFixture();
+        using var client = fixture.CreateClient(new() { AllowAutoRedirect = false });
+        var edition = FixtureApi.PreviousEditionId;
+        var response = await client.GetAsync($"/estatisticas/vitorias?fase={phase}&edicao={edition:D}&busca=Ana");
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        var location = response.Headers.Location!;
+        location.OriginalString.ShouldStartWith($"/estatisticas/{category}?");
+        var html = await client.GetStringAsync(location);
+        html.ShouldContain($"value=\"{phase}\" selected=\"selected\"");
+        html.ShouldContain("value=\"Ana\"");
+        html.ShouldContain($"href=\"/estatisticas/derrotas?edicao={edition:D}\"");
+        html.ShouldContain($"href=\"/estatisticas?edicao={edition:D}\"");
+        html.ShouldContain("href=\"/estatisticas/dream-team\"");
+        html.ShouldContain("action=\"/estatisticas/vitorias\"");
+    }
+
+    [Fact]
+    public async Task Dream_team_displays_tabs_scores_vacancies_and_rules_below_cards()
+    {
+        await using var fixture = new PortalFixture();
+        using var client = fixture.CreateClient();
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/dream-team"));
+        Regex.Matches(html, "role=\"tabpanel\"").Count.ShouldBe(3);
+        foreach (var medal in new[] { "Ouro", "Prata", "Bronze" }) html.ShouldContain($">{medal}</button>");
+        html.ShouldContain("37 pts");
+        html.ShouldContain("1 vaga aberta");
+        html.ShouldContain("10 vagas abertas");
+        html.ShouldContain("Vitória no mata-mata: +6");
+        html.IndexOf("Critérios de pontuação", StringComparison.Ordinal).ShouldBeGreaterThan(html.IndexOf("37 pts", StringComparison.Ordinal));
+    }
 
     [Fact]
     public async Task Medal_table_prioritizes_titles_then_silver_then_bronze_and_shares_tied_positions()
@@ -272,7 +316,7 @@ public sealed class HistoricalStatisticsTests
         fixture.Api.Overview = new([phase], [new(home, 1, null, 3, 1, 1, 1, 3, 2), new(away, 2, null, 3, 1, 1, 1, 2, 3)]);
         using var client = fixture.CreateClient();
         var ranking = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas"));
-        ranking.ShouldContain("<th class=\"numeric\">Pontos</th>");
+        ranking.ShouldContain("<abbr title=\"Pontos\">PTS</abbr>");
         ranking.ShouldContain("<td class=\"numeric strong\">4</td>");
         var cleanSheets = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/sem-sofrer?busca=Aurora"));
         cleanSheets.ShouldContain("1 jogos");
@@ -281,17 +325,17 @@ public sealed class HistoricalStatisticsTests
         {
             var html = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/" + category + "?busca=Aurora"));
             foreach (var header in new[] { "Jogos", "Vitórias", "Empates", "Derrotas" })
-                html.ShouldContain($"<th class=\"numeric\">{header}</th>");
+                html.ShouldContain($"<abbr title=\"{header}\">{header[0]}</abbr>");
             html.ShouldContain("<td class=\"numeric\">3</td><td class=\"numeric\">1</td><td class=\"numeric\">1</td><td class=\"numeric\">1</td>");
             html.ShouldNotContain("<th>Detalhes</th>");
             if (category == "ataques")
             {
-                html.ShouldContain("<th class=\"numeric\">Gols marcados</th>");
+                html.ShouldContain("<abbr title=\"Gols marcados\">GP</abbr>");
                 Regex.IsMatch(html, "<td class=\"numeric\">1</td>\\s*<td class=\"numeric\">3</td>").ShouldBeTrue();
             }
             if (category == "defesas")
             {
-                html.ShouldContain("<th class=\"numeric\">Gols sofridos</th>");
+                html.ShouldContain("<abbr title=\"Gols sofridos\">GC</abbr>");
                 Regex.IsMatch(html, "<td class=\"numeric\">1</td>\\s*<td class=\"numeric\">2</td>").ShouldBeTrue();
             }
         }
@@ -369,11 +413,11 @@ public sealed class HistoricalStatisticsTests
         using var client = fixture.CreateClient();
         var goals = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/copas-gols"));
         goals.ShouldContain("5 gols");
-        goals.ShouldContain("<th class=\"numeric\">Jogos finalizados</th>");
+        goals.ShouldContain("<abbr title=\"Jogos finalizados\">J</abbr>");
         goals.ShouldContain("<td class=\"numeric\">2</td>");
         goals.ShouldNotContain("<th>Detalhes</th>");
         var scorers = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/copas-artilheiros"));
-        scorers.ShouldContain("1 jogador");
+        scorers.ShouldContain("1 jogador de 2 (50,0%)");
         scorers.ShouldNotContain("<th>Detalhes</th>");
         var cards = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/copas-cartoes"));
         cards.ShouldContain("<abbr title=\"Cartões amarelos\">CA</abbr>");
@@ -420,12 +464,12 @@ public sealed class HistoricalStatisticsTests
         ];
         using var client = fixture.CreateClient();
         var duo = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/duplas"));
-        duo.ShouldContain("<th>Jogador 1</th><th class=\"numeric\" data-card-label=\"Gols\">Gols jogador 1</th>");
+        duo.ShouldContain("<th>Jogador 1</th><th class=\"numeric\" data-card-label=\"Gols\"><abbr title=\"Gols do jogador 1\">G1</abbr></th>");
         Regex.IsMatch(duo, "<td>Ana</td>\\s*<td class=\"numeric\">5</td>\\s*<td>Bia</td>\\s*<td class=\"numeric\">4</td>").ShouldBeTrue();
         duo.ShouldNotContain("<th>Detalhes</th>");
         duo.ShouldContain("9 gols");
         var trio = WebUtility.HtmlDecode(await client.GetStringAsync("/estatisticas/trios"));
-        trio.ShouldContain("<th>Jogador 3</th><th class=\"numeric\" data-card-label=\"Gols\">Gols jogador 3</th>");
+        trio.ShouldContain("<th>Jogador 3</th><th class=\"numeric\" data-card-label=\"Gols\"><abbr title=\"Gols do jogador 3\">G3</abbr></th>");
         Regex.IsMatch(trio, "<td>Caio</td>\\s*<td class=\"numeric\">2</td>").ShouldBeTrue();
         trio.ShouldNotContain("<th>Detalhes</th>");
         trio.ShouldContain("11 gols");
@@ -527,6 +571,39 @@ public sealed class HistoricalStatisticsTests
         filtered.ShouldContain($"/imagens/editions/{FixtureApi.PreviousEditionId:D}");
     }
 
+    [Theory]
+    [InlineData("vitorias-primeira-fase", "First")]
+    [InlineData("vitorias-segunda-fase", "Knockout")]
+    public async Task Phase_rankings_show_sortable_rates_keep_losses_and_forward_the_edition(string category, string phase)
+    {
+        await using var fixture = new PortalFixture();
+        var edition = new EditionResponse(FixtureApi.EditionId, Guid.Empty, FixtureApi.Slug, "Copa", 2026, 2, "Archived", "UTC", null, null);
+        fixture.Api.PlayerResultsRows =
+        [
+            new(new(Guid.NewGuid(), "", "Caio", null), new(2, 0, 0, 2), [edition]),
+            new(new(Guid.NewGuid(), "ana", "Ana", null), new(3, 1, 1, 1), [edition]),
+            new(new(Guid.NewGuid(), "bia", "Bia", null), new(1, 1, 0, 0), [edition])
+        ];
+        using var client = fixture.CreateClient();
+        var path = $"/estatisticas/{category}?edicao={edition.Id:D}";
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync(path));
+        fixture.Api.Requests.ShouldContain(x => x.StartsWith("/api/v1/players/results?", StringComparison.Ordinal) &&
+            x.Contains($"phase={phase}", StringComparison.Ordinal) && x.Contains($"editionId={edition.Id:D}", StringComparison.Ordinal));
+        html.ShouldContain("% de vitórias");
+        html.ShouldContain("% de derrotas");
+        var rows = Regex.Matches(Regex.Match(html, @"<tbody>[\s\S]*?</tbody>").Value, @"<tr>[\s\S]*?</tr>");
+        rows.Count.ShouldBe(3);
+        rows[0].Value.ShouldContain("/wiki/jogadores/bia");
+        rows[1].Value.ShouldContain("/wiki/jogadores/ana");
+        Regex.Matches(rows[1].Value, """data-order="33\.3+">33,3%</td>""").Count.ShouldBe(2);
+        rows[2].Value.ShouldContain("/imagens/sourceplayers/");
+        rows[2].Value.ShouldContain(">0,0%</td>");
+        rows[2].Value.ShouldContain(">100,0%</td>");
+        var filtered = await client.GetStringAsync(path + "&busca=ana");
+        filtered.ShouldContain("/wiki/jogadores/ana");
+        filtered.ShouldNotContain("/wiki/jogadores/bia");
+    }
+
     [Fact]
     public async Task Player_result_rankings_order_wins_losses_and_point_rate_with_a_minimum_of_games()
     {
@@ -537,7 +614,8 @@ public sealed class HistoricalStatisticsTests
             new(new(Guid.NewGuid(), slug, name, null), new(played, wins, draws, losses), editions);
         fixture.Api.PlayerResultsRows =
         [
-            Row("Ana", "ana", 12, 8, 2, 2, current, previous), Row("Bia", "", 6, 5, 0, 1, current), Row("Caio", "", 4, 4, 0, 0, current),
+            Row("Ana", "ana", 12, 8, 2, 2, current, previous) with { UnbeatenStreak = 4, WinlessStreak = 3 },
+            Row("Bia", "", 6, 5, 0, 1, current) with { UnbeatenStreak = 5, WinlessStreak = 1 }, Row("Caio", "", 4, 4, 0, 0, current),
             Row("Duda", "duda", 10, 0, 1, 9, previous), Row("Eva", "", 8, 5, 1, 2, current), Row("Sem placar", "", 3, 0, 0, 0, current)
         ];
         using var client = fixture.CreateClient();
@@ -554,6 +632,12 @@ public sealed class HistoricalStatisticsTests
         wins[1].ShouldContain($"/imagens/editions/{FixtureApi.EditionId:D}");
         wins[1].ShouldContain("/imagens/sourceplayers/");
         Order(await Rows("/estatisticas/derrotas")).ShouldBe(["Duda", "Eva", "Ana", "Bia"]);
+        Order(await Rows("/estatisticas/invencibilidade-jogadores")).ShouldBe(["Bia", "Ana"]);
+        var winless = await Rows("/estatisticas/sem-vitoria-jogadores");
+        Order(winless).ShouldBe(["Ana", "Bia"]);
+        winless[0].ShouldContain("3 jogos");
+        winless[1].ShouldContain("1 jogo");
+        fixture.Api.Requests.Count(x => x.Contains("includeStreaks=true", StringComparison.Ordinal)).ShouldBe(2);
         var rate = await Rows("/estatisticas/aproveitamento");
         Order(rate).ShouldBe(["Bia", "Ana", "Eva", "Duda"]);
         rate.Select(row => Regex.Match(row, @"[\d,]+%").Value).ShouldBe(["83,3%", "72,2%", "66,7%", "3,3%"]);

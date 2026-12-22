@@ -1238,6 +1238,58 @@ namespace Viw.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Viw.Domain.Competition.PlayerRating", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Effort")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FairPlay")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Group")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Pressure")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Skill")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Vision")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Voter")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayerId", "Voter")
+                        .IsUnique();
+
+                    b.ToTable("PlayerRating", "viw", t =>
+                        {
+                            t.HasCheckConstraint("CK_PlayerRating_Scores", "[Group] BETWEEN 0 AND 5 AND [Skill] BETWEEN 0 AND 5 AND [Pressure] BETWEEN 0 AND 5 AND [Effort] BETWEEN 0 AND 5 AND [FairPlay] BETWEEN 0 AND 5 AND [Vision] BETWEEN 0 AND 5");
+                        });
+                });
+
             modelBuilder.Entity("Viw.Domain.Competition.PlayerRegistration", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1627,6 +1679,26 @@ namespace Viw.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Viw.Infrastructure.Persistence.SelectionPhoto", b =>
+                {
+                    b.Property<Guid>("EditionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Jpeg")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<Guid>("PhotoId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("EditionId");
+
+                    b.HasIndex("PhotoId")
+                        .IsUnique();
+
+                    b.ToTable("SelectionPhoto", "viw");
+                });
+
             modelBuilder.Entity("Viw.Domain.Competition.AwardGrant", b =>
                 {
                     b.HasOne("Viw.Domain.Competition.AwardDefinition", null)
@@ -1935,6 +2007,15 @@ namespace Viw.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Viw.Domain.Competition.PlayerRating", b =>
+                {
+                    b.HasOne("Viw.Domain.Competition.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Viw.Domain.Competition.PlayerRegistration", b =>
                 {
                     b.HasOne("Viw.Domain.Competition.ChampionshipEdition", null)
@@ -2036,6 +2117,15 @@ namespace Viw.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Coach");
+                });
+
+            modelBuilder.Entity("Viw.Infrastructure.Persistence.SelectionPhoto", b =>
+                {
+                    b.HasOne("Viw.Domain.Competition.ChampionshipEdition", null)
+                        .WithOne()
+                        .HasForeignKey("Viw.Infrastructure.Persistence.SelectionPhoto", "EditionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Viw.Infrastructure.Persistence.HomePublication", b =>

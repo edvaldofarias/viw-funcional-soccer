@@ -69,6 +69,10 @@ As rotas abaixo usam `/api/v1` como prefixo. `{slug}` identifica uma edição ca
 | `/players/results` | Vitórias, empates, derrotas, gols e hat-tricks por jogador para rankings; filtro `editionId`. Identidades vinculadas somam as edições; cadastros sem vínculo aparecem por edição, com slug vazio |
 | `/players/goalkeepers` | Jogos, jogos sem sofrer gols, gols das equipes sofridos e gols marcados nas edições de goleiro; filtro `editionId` |
 | `/players/rankings/podium` | Quadro de jogadores com pódio em edições encerradas, ordenado por títulos, vices e terceiros. Filtro `editionId`. Conta a melhor posição por edição, como na Wiki. |
+| `/players/rankings/dream-team` | Histórico sem paginação: `weights` e `teams` (Ouro, Prata, Bronze). Até dois goleiros e dez jogadores de linha por equipe. Inclui totais por critério e pontos. [Regras do Dream Team](portal-mvc.md#dream-team). |
+| `/raio-x` | Até dez artilheiros por gols e dez goleiros por jogos confirmados. |
+| `/raio-x/players/{id}` | Perfil histórico por identidade: edições, gols, recordes e confrontos. |
+| `/raio-x/registrations/{id}` | Mesmo contrato do perfil, limitado ao cadastro sem vínculo. Os [critérios do RAIO-X](portal-mvc.md#raio-x) valem para ambos. |
 
 Estados de partida aceitos: `Scheduled`, `Live`, `Finished`, `Cancelled`, `Unknown`. Valores inválidos recebem `400`. Listas aceitam `page` (padrão 1, máximo 100000) e `pageSize` (padrão 20, máximo 100). O resultado contém `items`, `page`, `pageSize` e `totalCount`. Ordenações incluem um ID como desempate para paginação estável; consultas grandes não são carregadas integralmente antes de paginar.
 

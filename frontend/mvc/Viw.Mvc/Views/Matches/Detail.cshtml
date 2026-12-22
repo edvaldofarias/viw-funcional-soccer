@@ -35,7 +35,7 @@
                 {
                     <div class="table-wrap"><table data-table-page="@Model.Pager.Page">
                         <caption class="sr-only">Estatísticas dos jogadores de @side.Name nesta partida</caption>
-                        <thead><tr><th scope="col">Jogador</th><th scope="col" class="numeric">Gols</th><th scope="col" class="numeric"><abbr title="Cartões amarelos">CA</abbr></th><th scope="col" class="numeric"><abbr title="Cartões vermelhos">CV</abbr></th><th scope="col">Jogos</th></tr></thead>
+                        <thead><tr><th scope="col">Jogador</th><th scope="col" class="numeric"><abbr title="Gols">G</abbr></th><th scope="col" class="numeric"><abbr title="Cartões amarelos">CA</abbr></th><th scope="col" class="numeric"><abbr title="Cartões vermelhos">CV</abbr></th><th scope="col"><abbr title="Jogos">J</abbr></th></tr></thead>
                         <tbody>@foreach (var player in side.Players) {
                             <tr>
                                 <td>

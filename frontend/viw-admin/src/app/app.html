@@ -15,6 +15,18 @@
           (click)="customize(theme()==='dark'?'light':'dark',accent(),rounded())">
     <ng-icon [svg]="theme()==='dark' ? icons.bootstrapSun : icons.bootstrapMoonStars" size="19"/>
   </button>
+  @if (reviewer()) {
+    <a class="d-flex align-items-center gap-1" routerLink="/wiki-reports" (click)="closeMobileMenu()"
+       title="Relatos da Wiki" aria-live="polite">
+      <ng-icon [svg]="icons.bootstrapBell" size="19"/>
+      <span class="visually-hidden">Relatos da Wiki não lidos: </span>
+      @if (unread() !== null) {
+        <span class="badge">{{unread()}}</span>
+      } @else {
+        <span class="visually-hidden">contagem indisponível</span>
+      }
+    </a>
+  }
   <button class="icon" aria-label="Personalizar aparência" (click)="settings.showModal()">
     <ng-icon [svg]="icons.bootstrapSliders" size="18"/>
     <span>Aparência</span>
@@ -55,7 +67,7 @@
       <nav class="sidebar-wrapper" aria-label="Administração">
         <ul class="nav sidebar-menu flex-column">
         @for(link of links; track link.path) {
-          @if(!link.admin || session.roles.includes('Administrator')){
+          @if((!link.admin || session.roles.includes('Administrator')) && (!link.reviewer || reviewer())){
             @if(link.group){<li class="nav-header eyebrow">{{link.group}}</li>}
             <li class="nav-item">
               <a class="nav-link" [routerLink]="'/'+link.path" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="closeMobileMenu()">

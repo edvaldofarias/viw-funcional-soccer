@@ -8,9 +8,18 @@ namespace Viw.Mvc.Controllers;
 
 public sealed class StatisticsController(ViwApiClient api, SeoService seo) : PortalController(seo)
 {
-    private static readonly string[] HistoricalCategories = ["campanhas", "duplas", "trios", "ataques", "defesas", "sem-sofrer", "invencibilidade", "sem-vitoria", "cartoes-equipes", "cartoes-jogadores", "artilheiros", "mais-campeoes", "gols", "gols-por-jogo", "hat-tricks", "goleiros-menos-vazados", "goleiros-artilheiros", "vitorias", "derrotas", "aproveitamento", "copas-gols", "copas-cartoes", "copas-artilheiros", "goleadas"];
+    private static readonly string[] HistoricalCategories = ["campanhas", "duplas", "trios", "ataques", "defesas", "sem-sofrer", "invencibilidade", "sem-vitoria", "cartoes-equipes", "cartoes-jogadores", "artilheiros", "mais-campeoes", "gols", "gols-por-jogo", "hat-tricks", "goleiros-menos-vazados", "goleiros-artilheiros", "vitorias", "vitorias-primeira-fase", "vitorias-segunda-fase", "derrotas", "aproveitamento", "invencibilidade-jogadores", "sem-vitoria-jogadores", "copas-gols", "copas-cartoes", "copas-artilheiros", "goleadas"];
     /// <summary>Jogos com resultado exigidos para entrar no ranking de aproveitamento.</summary>
     public const int MinimumRateGames = 5;
+
+    [HttpGet("/estatisticas/dream-team")]
+    public async Task<IActionResult> DreamTeam(CancellationToken ct)
+    {
+        var ranking = ViwApiClient.Required(await api.DreamTeamAsync(ct));
+        return Page("DreamTeam", ranking, "Dream Team · Estatísticas",
+            "As seleções Ouro, Prata e Bronze da história da VIW, com pontuação e critérios por jogador.",
+            "/estatisticas/dream-team", ranking.Teams.All(t => t.Count == 0));
+    }
 
     [HttpGet("/estatisticas")]
     [HttpGet("/estatisticas/{categoria}")]
@@ -22,6 +31,10 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
             return RedirectToAction(nameof(Historical), new { categoria = "copas-cartoes", edicao, busca });
         if (categoria == "goleadas-mata-mata")
             return RedirectToAction(nameof(Historical), new { categoria = "goleadas", edicao, busca, fase = "mata-mata" });
+        if (categoria == "vitorias" && fase is "primeira-fase" or "mata-mata")
+            return RedirectToAction(nameof(Historical), new {
+                categoria = fase == "primeira-fase" ? "vitorias-primeira-fase" : "vitorias-segunda-fase", edicao, busca
+            });
         if (!HistoricalCategories.Contains(categoria, StringComparer.Ordinal)) return Missing();
         busca = string.IsNullOrWhiteSpace(busca) ? null : busca.Trim();
         var editions = await ViwApiClient.CollectAsync(p => api.EditionsAsync(p, null, ct, 100));
@@ -39,7 +52,14 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
             throw new InvalidDataException("Identidade vinculada indisponível no catálogo de jogadores.");
         var rows = new List<HistoricalStatisticsRow>();
         var linkedCards = new Dictionary<string, List<(EditionResponse Edition, PlayerStatisticsResponse Entry)>>(StringComparer.Ordinal);
-        var playerResults = categoria is "vitorias" or "derrotas" or "aproveitamento" or "gols" or "hat-tricks";
+        PlayerResultsPhase? resultsPhase = categoria switch
+        {
+            "vitorias-primeira-fase" => PlayerResultsPhase.First,
+            "vitorias-segunda-fase" => PlayerResultsPhase.Knockout,
+            _ => null
+        };
+        var streakRanking = categoria is "invencibilidade-jogadores" or "sem-vitoria-jogadores";
+        var playerResults = streakRanking || resultsPhase != null || categoria is "vitorias" or "derrotas" or "aproveitamento" or "gols" or "hat-tricks";
         var goalkeeperRanking = categoria is "goleiros-menos-vazados" or "goleiros-artilheiros";
         var podiumRanking = categoria == "mais-campeoes";
         if (podiumRanking)
@@ -78,7 +98,7 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
         if (playerResults)
         {
             var culture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
-            foreach (var entry in await ViwApiClient.CollectAsync(p => api.PlayerResultsAsync(p, edicao, ct)))
+            foreach (var entry in await ViwApiClient.CollectAsync(p => api.PlayerResultsAsync(p, edicao, resultsPhase, streakRanking, ct)))
             {
                 var results = entry.Results;
                 var decided = results.Wins + results.Draws + results.Losses;
@@ -88,7 +108,18 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
                 string metric;
                 decimal tieBreak;
                 string? extra = null;
-                if (categoria == "gols")
+                if (streakRanking)
+                {
+                    var streak = categoria == "invencibilidade-jogadores" ? entry.UnbeatenStreak : entry.WinlessStreak;
+                    if (streak is not > 0) continue;
+                    (value, metric, tieBreak) = (streak.Value, streak == 1 ? "1 jogo" : $"{streak} jogos", 0);
+                }
+                else if (resultsPhase != null)
+                {
+                    if (results.Played == 0) continue;
+                    (value, metric, tieBreak) = (results.Wins, results.Wins.ToString(culture), 100m * results.Wins / results.Played);
+                }
+                else if (categoria == "gols")
                 {
                     var average = results.Played > 0 ? (decimal)entry.Goals / results.Played : (decimal?)null;
                     (value, metric, tieBreak) = (entry.Goals, entry.Goals == 1 ? "1 gol" : $"{entry.Goals} gols", average ?? 0);
@@ -102,7 +133,7 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
                 else if (categoria == "vitorias") (value, metric, tieBreak) = (results.Wins, results.Wins == 1 ? "1 vitória" : $"{results.Wins} vitórias", rate);
                 else if (categoria == "derrotas") (value, metric, tieBreak) = (results.Losses, results.Losses == 1 ? "1 derrota" : $"{results.Losses} derrotas", -rate);
                 else (value, metric, tieBreak) = (rate, rate.ToString("0.0", culture) + "%", decided);
-                if (categoria == "aproveitamento" ? decided < MinimumRateGames : value == 0) continue;
+                if (resultsPhase == null && (categoria == "aproveitamento" ? decided < MinimumRateGames : value == 0)) continue;
                 var cups = entry.Editions.Select(x => x.Name + " · " + x.Year).ToArray();
                 var linked = !string.IsNullOrEmpty(entry.Player.Slug);
                 rows.Add(new(entry.Player.Name, cups.Length == 1 ? cups[0] : $"{cups.Length} copas", entry.Editions[0].Id,
@@ -121,15 +152,16 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
                 {
                     if (players.Count > 0)
                     {
-                        var count = players.Where(x => x.Statistics.Goals > 0)
-                            .Select(x => string.IsNullOrEmpty(x.Player.Slug)
+                        var participants = players.GroupBy(x => string.IsNullOrEmpty(x.Player.Slug)
                                 ? "source:" + x.Player.Id.ToString("D")
-                                : "player:" + x.Player.Slug)
-                            .Distinct(StringComparer.Ordinal)
-                            .Count();
+                                : "player:" + x.Player.Slug, StringComparer.Ordinal)
+                            .ToArray();
+                        var count = participants.Count(person => person.Any(x => x.Statistics.Goals > 0));
+                        var percentage = (100m * count / participants.Length).ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+                        var scorers = count == 1 ? "1 jogador" : $"{count} jogadores";
                         rows.Add(new(edition.Name, edition.Name + " · " + edition.Year, edition.Id,
                             PortalRoutes.Cup(edition.Slug), "Pessoas diferentes com pelo menos um gol registrado", count,
-                            count == 1 ? "1 jogador" : $"{count} jogadores"));
+                            $"{scorers} de {participants.Length} ({percentage}%)"));
                     }
                     continue;
                 }
@@ -417,7 +449,14 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
             .ThenByDescending(x => x.Campaign?.GoalsFor ?? 0)
             .ThenByDescending(x => x.Campaign is null ? 0 : x.Campaign.GoalsFor - x.Campaign.GoalsAgainst)
             .ThenBy(x => x.Name).ThenBy(x => x.Edition).ToArray();
-        return Page("Historical", new HistoricalStatisticsPage(categoria, editions, edicao, busca, result, categoria == "goleadas" ? fase : null),
+        var phaseFilter = categoria switch
+        {
+            "goleadas" => fase,
+            "vitorias-primeira-fase" => "primeira-fase",
+            "vitorias-segunda-fase" => "mata-mata",
+            _ => null
+        };
+        return Page("Historical", new HistoricalStatisticsPage(categoria, editions, edicao, busca, result, phaseFilter),
             "Estatísticas históricas · VIW", "Campanhas, artilharia, defesa e disciplina na história da VIW.",
             categoria == "campanhas" ? "/estatisticas" : "/estatisticas/" + categoria, busca != null || edicao != null || fase != null);
     }

@@ -21,10 +21,7 @@ public sealed class VisitsController(AdminIdentityDbContext db, IConfiguration c
     [HttpPost("/internal/visits"), ApiExplorerSettings(IgnoreApi = true)]
     public async Task<IActionResult> Portal(PortalVisit visit, CancellationToken ct)
     {
-        var key = config["Visits:Key"];
-        if (key is not { Length: >= 32 } || !CryptographicOperations.FixedTimeEquals(
-            Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(Request.Headers["X-Viw-Visits"].ToString())))
-            return Unauthorized();
+        if (!IsPortalRequest(config, Request)) return Unauthorized();
         if (visit.Visitor == Guid.Empty || !visit.Path.StartsWith('/') || visit.Path.IndexOfAny(['?', '#']) >= 0)
             return BadRequest();
         db.Visits.Add(new Visit {
@@ -34,6 +31,10 @@ public sealed class VisitsController(AdminIdentityDbContext db, IConfiguration c
         await db.SaveChangesAsync(ct);
         return NoContent();
     }
+
+    internal static bool IsPortalRequest(IConfiguration config, HttpRequest request) =>
+        config["Visits:Key"] is { Length: >= 32 } key && CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(request.Headers["X-Viw-Visits"].ToString()));
 
     /// <summary>Registra uma tela aberta pela conta autenticada.</summary>
     [HttpPost, Authorize(Policy = AdminSetup.EditorPolicy), ValidateAntiForgeryToken]

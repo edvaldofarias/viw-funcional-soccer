@@ -5,7 +5,7 @@
     var title = meta.Title.Contains("VIW", StringComparison.OrdinalIgnoreCase) ? meta.Title : meta.Title + " · VIW Funcional Soccer";
     var navigation = new (string Url, string Label)[] {
         ("/", "Início"), ("/campeonatos", "Campeonatos"),
-        ("/estatisticas", "Estatísticas"), ("/versus", "Versus"), ("/wiki", "Wiki VIW")
+        ("/estatisticas", "Estatísticas"), ("/raio-x", "RAIO-X"), ("/versus", "Versus"), ("/wiki", "Wiki VIW")
     };
 }
 <!DOCTYPE html>
@@ -42,7 +42,13 @@
     <script src="~/lib/datatables/viw-options.js" asp-append-version="true" defer></script>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/lib/datatables/viw-theme.css" asp-append-version="true" />
+    @if (Model is WikiPlayerPage)
+    {
+        <link rel="stylesheet" href="~/css/wiki.css" asp-append-version="true" />
+        <script src="~/js/wiki.js" asp-append-version="true"></script>
+    }
     @if (meta.JsonLd is not null) { <script type="application/ld+json">@Html.Raw(meta.JsonLd)</script> }
+    @await RenderSectionAsync("Styles", required: false)
     <script src="~/js/site.js" asp-append-version="true" defer></script>
 </head>
 <body>

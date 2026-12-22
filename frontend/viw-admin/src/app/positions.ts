@@ -1,6 +1,6 @@
 import {Component,computed,inject,signal,OnInit,OnDestroy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
-import {Api,Edition,Source,Choice,message} from './api';
+import {Api,Edition,Source,Choice,message,playerPositions} from './api';
 import {PlayerPhoto} from './player-photo';
 import {ViwDataTable} from './data-table';
 @Component({selector:'viw-positions',standalone:true,imports:[FormsModule,PlayerPhoto,ViwDataTable],template:`
@@ -22,7 +22,7 @@ export class Positions implements OnInit,OnDestroy{
  private generation=0;
  private teamLoadFailed=false;
  private missingTeamIds=signal<ReadonlySet<string>>(new Set());
- api=inject(Api);editions=signal<Edition[]>([]);teams=signal<Choice[]>([]);rows=signal<Source[]>([]);busy=signal(false);error=signal('');notice=signal('');cup='';team='';search='';goalkeepers=false;positions=['Goleiro','Zagueiro','Meio-campo','Ala','Atacante'];
+ api=inject(Api);editions=signal<Edition[]>([]);teams=signal<Choice[]>([]);rows=signal<Source[]>([]);busy=signal(false);error=signal('');notice=signal('');cup='';team='';search='';goalkeepers=false;readonly positions=playerPositions;
  withoutGoalkeeper=signal(false);
  visibleTeams=computed(()=>this.withoutGoalkeeper()?this.teams().filter(team=>this.missingTeamIds().has(team.id)):this.teams());
  ngOnDestroy(){this.generation++;}

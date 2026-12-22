@@ -27,6 +27,7 @@ internal sealed class PortalFixture : WebApplicationFactory<Program>
         })).ConfigureServices(services =>
         {
             services.AddHttpClient<ViwApiClient>().ConfigurePrimaryHttpMessageHandler(() => Api);
+            services.AddHttpClient("visits").ConfigurePrimaryHttpMessageHandler(() => Api);
             services.AddHttpClient<InstagramFeedService>().ConfigurePrimaryHttpMessageHandler(() => Instagram);
         });
 }
@@ -79,6 +80,8 @@ internal sealed class FixtureApi : HttpMessageHandler
     public PlayerResultsRankingResponse[] PlayerResultsRows { get; set; } = [];
     public PlayerPodiumRankingResponse[] PlayerPodiumRows { get; set; } = [];
     public GoalkeeperRankingResponse[] GoalkeeperRows { get; set; } = [];
+    public RaioXRankingResponse RaioXRanking { get; set; } = new([], []);
+    public Dictionary<string, RaioXProfileResponse> RaioXProfiles { get; } = [];
     public Dictionary<string, PlayerDetailResponse>? PlayerDetails { get; set; }
     public Dictionary<string, PlayerHistoryResponse[]>? PlayerHistories { get; set; }
     public PlayerRecordsResponse? PlayerRecords { get; set; }
@@ -105,6 +108,8 @@ internal sealed class FixtureApi : HttpMessageHandler
         if (Fail) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
         if (Malformed) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("invalid-json") });
         var path = request.RequestUri.AbsolutePath;
+        if (request.Method == HttpMethod.Post && path == $"/internal/wiki-reports/{PlayerId:D}")
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
         var query = QueryHelpers.ParseQuery(request.RequestUri.Query);
         var page = query.TryGetValue("page", out var p) ? int.Parse(p.ToString()) : 1;
         var size = query.TryGetValue("pageSize", out var s) ? int.Parse(s.ToString()) : 20;
@@ -117,6 +122,8 @@ internal sealed class FixtureApi : HttpMessageHandler
         var root = "/api/v1/championships/" + Slug;
         HttpResponseMessage response;
         if (path == "/api/v1/home") response = Json(HomePage);
+        else if (path == "/api/v1/raio-x") response = Json(RaioXRanking);
+        else if (RaioXProfiles.TryGetValue(path, out var profile)) response = Json(profile);
         else if (path.StartsWith("/api/v1/home/photos/") && HomePhoto is not null)
         {
             response = new(HttpStatusCode.OK) { Content = new ByteArrayContent(HomePhoto) };
@@ -167,6 +174,9 @@ internal sealed class FixtureApi : HttpMessageHandler
         else if (path == root + "/statistics/teams") response = Paged(TeamStatisticsRows ?? new[] { new TeamStatisticsResponse(Home, 1, 0, 1, 0, 0, 0), new TeamStatisticsResponse(Away, 1, 0, 1, 0, 0, 0) });
         else if (path == root + "/awards" && MissingAward) response = Paged(Array.Empty<AwardResponse>());
         else if (path == root + "/awards") response = Paged(EditionAwards ?? new[] { new AwardResponse(Guid.NewGuid(), "ballon-dor", "Ballon d’Or", "Championship", null, null, PlayerId, PlayerName, null, null, null, DateTimeOffset.UtcNow) });
+        else if (path == "/api/v1/players/rankings/dream-team")
+            response = Json(new DreamTeamResponse(new(2, -1, -3, 3, 6, 20, 12, 6, 5),
+                [[new(Player, true, 2, 1, 0, 1, 1, new(1, 0, 0), 1, 37)], [], []]));
         else if (path == "/api/v1/players/rankings/podium")
             response = Paged(query.TryGetValue("editionId", out var podiumCup)
                 ? PlayerPodiumRows.Where(x => x.Editions.Any(edition => edition.Id.ToString("D") == podiumCup)) : PlayerPodiumRows);

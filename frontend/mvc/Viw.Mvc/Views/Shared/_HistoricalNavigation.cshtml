@@ -1,40 +1,55 @@
-@model string
+@model (string Category, Guid? EditionId)
 @{
-    var groups = new (string Title, (string Id, string Title)[] Categories)[] {
-        ("Geral", new[] {
-            ("goleadas", "Maiores goleadas")
-        }),
-        ("Copas", new[] {
-            ("copas-gols", "Copas com mais gols"), ("copas-cartoes", "Copas com mais cartões"),
-            ("copas-artilheiros", "Copas com mais jogadores marcando")
-        }),
-        ("Jogadores", new[] {
-            ("artilheiros", "Artilheiros por copa"), ("mais-campeoes", "Mais campeões"), ("gols", "Mais gols"),
-            ("gols-por-jogo", "Mais gols em um jogo"), ("hat-tricks", "Mais hat-tricks"),
-            ("goleiros-menos-vazados", "Goleiros menos vazados"), ("goleiros-artilheiros", "Goleiros artilheiros"),
-            ("duplas", "Duplas artilheiras"),
-            ("trios", "Trios artilheiros"), ("vitorias", "Mais vitórias"), ("derrotas", "Mais derrotas"),
-            ("aproveitamento", "Melhor aproveitamento"), ("cartoes-jogadores", "Cartões por jogador")
-        }),
-        ("Times", new[] {
-            ("campanhas", "Melhores campanhas"), ("ataques", "Melhores ataques"),
-            ("defesas", "Melhores defesas"), ("sem-sofrer", "Jogos sem sofrer gols"),
-            ("invencibilidade", "Invencibilidade"), ("sem-vitoria", "Maior sequência sem vitória"),
-            ("cartoes-equipes", "Cartões por equipe")
-        })
+    var groups = new (string Title, (string Topic, string Id, string Title)[] Categories)[] {
+        ("Partidas", [("", "goleadas", "Maiores goleadas")]),
+        ("Copas", [
+            ("", "copas-gols", "Copas com mais gols"), ("", "copas-cartoes", "Copas com mais cartões"),
+            ("", "copas-artilheiros", "Copas com mais goleadores")
+        ]),
+        ("Jogadores", [
+            ("Resultados", "vitorias", "Mais vitórias"), ("Resultados", "derrotas", "Mais derrotas"),
+            ("Resultados", "aproveitamento", "Melhor aproveitamento"),
+            ("Sequências", "invencibilidade-jogadores", "Maior sequência invicta"),
+            ("Sequências", "sem-vitoria-jogadores", "Maior sequência sem vencer"),
+            ("Artilharia", "artilheiros", "Artilheiros por copa"), ("Artilharia", "gols", "Artilharia geral"),
+            ("Artilharia", "gols-por-jogo", "Mais gols em uma partida"), ("Artilharia", "hat-tricks", "Ranking de hat-tricks"),
+            ("Parcerias", "duplas", "Duplas artilheiras"), ("Parcerias", "trios", "Trios artilheiros"),
+            ("Goleiros", "goleiros-menos-vazados", "Goleiros menos vazados"),
+            ("Goleiros", "goleiros-artilheiros", "Goleiros artilheiros"),
+            ("Títulos", "mais-campeoes", "Maiores campeões"), ("Disciplina", "cartoes-jogadores", "Cartões por jogador"),
+            ("Seleções históricas", "dream-team", "Dream Team")
+        ]),
+        ("Times", [
+            ("Campanhas", "campanhas", "Melhores campanhas"), ("Ataque e defesa", "ataques", "Melhores ataques"),
+            ("Ataque e defesa", "defesas", "Melhores defesas"), ("Ataque e defesa", "sem-sofrer", "Jogos sem sofrer gols"),
+            ("Sequências", "invencibilidade", "Maior sequência invicta"), ("Sequências", "sem-vitoria", "Maior sequência sem vitória"),
+            ("Disciplina", "cartoes-equipes", "Cartões por equipe")
+        ])
     };
-    var current = groups.Single(group => group.Categories.Any(category => category.Id == Model));
-    string Href(string id) => id == "campanhas" ? "/estatisticas" : "/estatisticas/" + id;
+    var current = groups.Single(group => group.Categories.Any(category => category.Id == Model.Category));
+    var active = current.Categories.Single(category => category.Id == Model.Category);
+    string Href(string id) {
+        var path = id == "campanhas" ? "/estatisticas" : "/estatisticas/" + id;
+        return Model.EditionId is Guid edition && id != "dream-team" ? $"{path}?edicao={edition:D}" : path;
+    }
 }
-<div class="cup-nav-wrap">
-    <div class="shell"><nav class="segment-nav historical-switch" aria-label="Grupos de estatística">
+    <nav class="segment-nav historical-switch" aria-label="Grupos de estatística">
         @foreach (var group in groups) {
             <a class="@(group.Title == current.Title ? "active" : "")" aria-current="@(group.Title == current.Title ? "true" : null)" href="@Href(group.Categories[0].Id)">@group.Title</a>
         }
-    </nav></div>
-    <nav class="shell cup-nav historical-nav" aria-label="Tipos de estatística">
-        @foreach (var category in current.Categories) {
-            <a class="@(category.Id == Model ? "active" : "")" aria-current="@(category.Id == Model ? "page" : null)" href="@Href(category.Id)">@category.Title</a>
-        }
     </nav>
-</div>
+@if (current.Categories.Length > 1) {
+    <details class="historical-menu">
+        <summary>Ranking: <strong>@active.Title</strong></summary>
+        <nav class="historical-nav" aria-label="Tipos de estatística">
+            @foreach (var topic in current.Categories.GroupBy(category => category.Topic)) {
+                <div>
+                    @if (topic.Key.Length > 0) { <p class="eyebrow">@topic.Key</p> }
+                    @foreach (var category in topic) {
+                        <a aria-current="@(category.Id == active.Id ? "page" : null)" href="@Href(category.Id)">@category.Title</a>
+                    }
+                </div>
+            }
+        </nav>
+    </details>
+}

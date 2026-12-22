@@ -1,0 +1,79 @@
+@model DreamTeamResponse
+@{
+    string[] medals = ["Ouro", "Prata", "Bronze"];
+    var w = Model.Weights;
+}
+<section class="shell page-header">
+    <p class="eyebrow">A HISTÓRIA EM NÚMEROS</p>
+    <h1>Estatísticas<span class="accent">.</span></h1>
+    <p>Explore as campanhas e os protagonistas das copas da VIW.</p>
+</section>
+<div class="shell historical-layout">
+<partial name="_HistoricalNavigation" model="@(("dream-team", (Guid?)null))" />
+<section class="section section-tight dream-team">
+    <div class="section-heading"><div><p class="eyebrow">TODAS AS COPAS</p><h2>Dream Team</h2></div></div>
+    <p>Três seleções históricas, sem repetir jogadores. Cada time reúne 2 goleiros e 10 jogadores de linha.</p>
+    <div class="nav dream-tabs" role="tablist" aria-label="Seleções históricas">
+        @for (var i = 0; i < medals.Length; i++)
+        {
+            <button type="button" class="nav-link @(i == 0 ? "active" : "")" id="medal-@i" role="tab"
+                    data-bs-toggle="tab" data-bs-target="#team-@i" aria-controls="team-@i"
+                    aria-selected="@(i == 0 ? "true" : "false")">@medals[i]</button>
+        }
+    </div>
+    <div class="tab-content">
+        @for (var i = 0; i < medals.Length; i++)
+        {
+            var team = Model.Teams[i];
+            <div id="team-@i" class="tab-pane @(i == 0 ? "active" : "")" role="tabpanel" aria-labelledby="medal-@i">
+                @foreach (var keeper in new[] { true, false })
+                {
+                    var players = team.Where(x => x.Goalkeeper == keeper).ToArray();
+                    var vacancies = (keeper ? 2 : 10) - players.Length;
+                    <h3>@(keeper ? "Goleiros" : "Jogadores de linha")</h3>
+                    <div class="dream-grid">
+                        @foreach (var p in players)
+                        {
+                            var linked = !string.IsNullOrEmpty(p.Player.Slug);
+                            <article class="dream-player">
+                                <viw-avatar kind="@(linked ? "players" : "sourceplayers")" entity-id="@p.Player.Id" name="@p.Player.Name" class="avatar"></viw-avatar>
+                                <div>
+                                    <h4>@if (linked) { <a href="@PortalRoutes.Player(p.Player.Slug)">@p.Player.Name</a> } else { @p.Player.Name }</h4>
+                                    <strong>@p.Points pts</strong>
+                                </div>
+                                <details>
+                                    <summary>Ver pontuação</summary>
+                                    <dl>
+                                        <dt>Gols (@p.Goals)</dt><dd>@(p.Goals * w.Goal)</dd>
+                                        <dt>Amarelos (@p.YellowCards)</dt><dd>@(p.YellowCards * w.Yellow)</dd>
+                                        <dt>Vermelhos (@p.RedCards)</dt><dd>@(p.RedCards * w.Red)</dd>
+                                        <dt>Vitórias na 1ª fase (@p.FirstWins)</dt><dd>@(p.FirstWins * w.FirstWin)</dd>
+                                        <dt>Vitórias no mata-mata (@p.KnockoutWins)</dt><dd>@(p.KnockoutWins * w.KnockoutWin)</dd>
+                                        <dt>Títulos (@p.Podium.Titles)</dt><dd>@(p.Podium.Titles * w.Title)</dd>
+                                        <dt>Vices (@p.Podium.RunnersUp)</dt><dd>@(p.Podium.RunnersUp * w.RunnerUp)</dd>
+                                        <dt>Terceiros lugares (@p.Podium.ThirdPlaces)</dt><dd>@(p.Podium.ThirdPlaces * w.Third)</dd>
+                                        <dt>Prêmios (@p.Awards)</dt><dd>@(p.Awards * w.Award)</dd>
+                                    </dl>
+                                </details>
+                            </article>
+                        }
+                    </div>
+                    @if (vacancies > 0) { <p class="muted">@vacancies @(vacancies == 1 ? "vaga aberta" : "vagas abertas") por falta de jogadores elegíveis.</p> }
+                }
+            </div>
+        }
+    </div>
+    <section class="dream-criteria">
+        <h3>Critérios de pontuação</h3>
+        <ul>
+            <li>Gol: +@w.Goal. Cartão amarelo: @w.Yellow. Cartão vermelho: @w.Red.</li>
+            <li>Vitória na primeira fase: +@w.FirstWin. Vitória no mata-mata: +@w.KnockoutWin.</li>
+            <li>Título: +@w.Title. Vice: +@w.RunnerUp. Terceiro lugar: +@w.Third. Vale o melhor lugar por copa encerrada.</li>
+            <li>Cada prêmio individual confirmado ou artilharia de copa encerrada: +@w.Award. Empatados na artilharia também pontuam.</li>
+        </ul>
+        <p>Entram jogadores com presença confirmada ou gol em partida encerrada. Vitórias exigem presença, placar e fase conhecida. Pênaltis decidem empates, mas não somam gols. Cartões oficiais da edição encerrada substituem os das súmulas quando disponíveis.</p>
+        <p>Somamos as copas vinculadas à mesma pessoa. Cadastros sem vínculo contam separadamente. É goleiro quem jogou mais vezes nessa função do que na linha. Em empate ou sem posição definida, vale jogador de linha. Sem presenças, só é goleiro quem foi marcado como tal em todas as suas copas.</p>
+        <p>Os melhores de cada grupo entram no Ouro, os próximos na Prata e os seguintes no Bronze. Desempate: mais títulos, vitórias no mata-mata, gols, nome e identificador, nessa ordem.</p>
+    </section>
+</section>
+</div>

@@ -9,6 +9,7 @@
 
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="10.0.16" />
     <ProjectReference Include="../../../backend/src/Viw.Contracts/Viw.Contracts.csproj" />
   </ItemGroup>
 </Project>

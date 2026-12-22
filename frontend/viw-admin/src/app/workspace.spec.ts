@@ -1,18 +1,105 @@
 import { vi } from 'vitest';
 import { DATE_PIPE_DEFAULT_OPTIONS, DatePipe } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute } from '@angular/router';
-import { Api } from './api';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { of } from 'rxjs';
+import { Api, Source } from './api';
+import { ViwModal } from './modal';
 import { Workspace } from './workspace';
+import { ChampionshipSelection } from './championship-selection';
 
 describe('Destinatários da premiação',()=>{
  afterEach(()=>TestBed.resetTestingModule());
- function setup(){
-  const api={get:vi.fn(),all:vi.fn(),change:vi.fn()};
-  TestBed.configureTestingModule({providers:[{provide:Api,useValue:api},{provide:ActivatedRoute,useValue:{}}]});
+ function setup(playerId?:string){
+  const api={get:vi.fn(),all:vi.fn(),change:vi.fn(),session:()=>null};
+  const route={data:of({section:'players'}),snapshot:{queryParamMap:convertToParamMap(playerId?{playerId}:{})}};
+  TestBed.configureTestingModule({providers:[{provide:Api,useValue:api},{provide:ActivatedRoute,useValue:route}]});
+  if(playerId)TestBed.overrideComponent(Workspace,{remove:{imports:[ViwModal]}});
   const workspace=TestBed.runInInjectionContext(()=>new Workspace());
   return {workspace,api};
  }
+ const player={id:'p1',name:'Ana',slug:'ana',version:'atual',imageId:null};
+ it('agrupa só a seleção no grid, sem perder nomes na busca nem registros no editor',()=>{
+  const {workspace}=setup();
+  workspace.definitions.set([{id:'sel',code:'selection-championship',name:'Seleção',scope:'Championship',recipientKind:'Player'}]);
+  const award={id:'1',editionId:'e1',definitionId:'sel',sourcePlayerId:'s1',recipientName:'Ana',position:'Goleiro',
+   status:'Confirmed',matchId:null,roundId:null,coachId:null,version:'v1'};
+  const individual={...award,id:'2',definitionId:'craque',position:null};
+  workspace.awards.set([award,individual,{...award,id:'3',sourcePlayerId:'s2',recipientName:'Bia'},
+   {...award,id:'4',status:'Revoked',recipientName:'Cris',position:'Ala'},{...individual,id:'5'}]);
+  const rows=workspace.awardRows();
+  expect(rows).toHaveLength(3);
+  expect(rows[0]).toMatchObject({recipients:'2 jogadores',position:'Goleiro',status:'Confirmado',search:'2 jogadores Ana Bia'});
+  expect(workspace.awards()).toHaveLength(5);
+ });
+ it('mantém o rascunho e adiciona outro goleiro da mesma copa sem duplicar',async()=>{
+  const {api}=setup();
+  api.all.mockResolvedValue([source]);
+  const fixture=TestBed.createComponent(ChampionshipSelection);
+  fixture.componentRef.setInput('editionId','e1');
+  fixture.componentRef.setInput('definitionId','seleção');
+  fixture.componentRef.setInput('busy',false);
+  fixture.componentRef.setInput('awards',[{id:'a1',editionId:'e1',definitionId:'seleção',sourcePlayerId:'s2',
+   recipientName:'Bia',position:'Goleiro',status:'Draft',version:'v1',selectionPhotoId:'foto'}]);
+  const editor=fixture.componentInstance;
+  const save=vi.fn();editor.save.subscribe(save);
+  fixture.detectChanges();await fixture.whenStable();
+  expect(api.all).toHaveBeenCalledWith('admin/sources?editionId=e1');
+  editor.search='Aurora';expect(editor.available()).toEqual([source]);
+  editor.add(source);editor.add(source);editor.add({...source,id:'s3',editionId:'e2'});
+  expect(editor.available()).toEqual([]);
+  fixture.detectChanges();await fixture.whenStable();
+  const selects:NodeListOf<HTMLSelectElement>=fixture.nativeElement.querySelectorAll('.member select');
+  expect(Array.from(selects,s=>s.value)).toEqual(['Goleiro','Goleiro']);
+  selects[1].value='Zagueiro';
+  selects[1].dispatchEvent(new Event('change'));
+  expect(source.position).toBe('Goleiro');
+  editor.submit();
+  expect(save).toHaveBeenCalledWith({status:'Draft',versions:{a1:'v1'},previousPhotoId:'foto',photo:null,removePhoto:false,
+   members:[{sourcePlayerId:'s2',position:'Goleiro'},{sourcePlayerId:'s1',position:'Zagueiro'}]});
+  editor.add({...source,id:'s4',position:null});
+  editor.submit();
+  expect(save.mock.lastCall?.[0].members[2]).toEqual({sourcePlayerId:'s4',position:'Jogador de linha'});
+ });
+ const source:Source={id:'s1',editionId:'e1',name:'Aninha',position:'Goleiro',teams:[{id:'t1',name:'Aurora'}],
+  playerId:'p1',playerName:'Ana',linkId:'l1',version:'1'};
+ it('abre pelo ID do relato e exibe o campeonato, a equipe e a posição da origem',async()=>{
+  const {api}=setup('p1');
+  api.all.mockImplementation(async path=>path==='v1/championships'?[{id:'e1',name:'Liga',year:2026,semester:1}]:[]);
+  api.get.mockImplementation(async path=>path==='admin/identities/p1'?{player,sources:[source]}:[]);
+  const fixture=TestBed.createComponent(Workspace);
+  fixture.detectChanges();
+  await vi.waitFor(()=>expect(fixture.componentInstance.person?.id).toBe('p1'));
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.detectChanges();
+  const modal=fixture.nativeElement.querySelector('dialog');
+  expect(modal.querySelector('[name=personName]').value).toBe('Ana');
+  expect(modal.textContent).toContain('Liga · 2026/1');
+  expect(modal.textContent).toContain('Aurora');
+  expect(modal.textContent).toContain('Goleiro');
+ });
+ it('busca cadastros livres e troca uma união sem perder o motivo ou a versão atual',async()=>{
+  const {workspace,api}=setup();
+  const other={...source,id:'s2',playerId:null,linkId:null,playerName:null};
+  api.get.mockResolvedValueOnce({player,sources:[source]}).mockResolvedValueOnce({items:[other],page:1,totalCount:1});
+  await workspace.editPerson({...player,version:'desatualizada'});
+  workspace.linkSearch='Ana & Cia';workspace.linkEdition='e1';
+  await workspace.searchLinks();
+  expect(api.get).toHaveBeenCalledWith('admin/sources?search=Ana+%26+Cia&page=1&unlinkedOnly=true&editionId=e1');
+  workspace.addLink(other);
+  expect(workspace.links()).toEqual([source]);
+  workspace.removeLink(source);
+  await workspace.savePerson();
+  expect(api.change).not.toHaveBeenCalled();
+  workspace.addLink({...other,playerId:'p2'});
+  expect(workspace.links()).toEqual([]);
+  workspace.addLink(other);
+  workspace.personForm.reason='Homônimo';
+  api.all.mockResolvedValue([]);
+  await workspace.savePerson();
+  expect(api.change).toHaveBeenCalledWith('PUT','admin/players/p1',{name:'Ana',slug:'ana',imageId:null,reason:'Homônimo',version:'atual',sourceIds:['s2']});
+ });
  it('exibe auditoria e designações no horário de Brasília sem offset',()=>{
   setup();
   const fixture=TestBed.createComponent(Workspace);

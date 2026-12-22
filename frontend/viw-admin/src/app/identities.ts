@@ -1,6 +1,6 @@
 import {Component,inject,signal,OnInit,OnDestroy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
-import {Api,Edition,Source,Person,Choice,Page,message} from './api';
+import {Api,Edition,Source,Person,Choice,Page,message,sourceTeamNames} from './api';
 import {PlayerPhoto} from './player-photo';
 import {ViwDataTable} from './data-table';
 @Component({selector:'viw-identities',standalone:true,imports:[FormsModule,PlayerPhoto,ViwDataTable],template:`
@@ -36,7 +36,7 @@ import {ViwDataTable} from './data-table';
 <div class="actions"><button [disabled]="busy()" (click)="step=0;loadCandidateTeams()">Revisar copas</button><button [disabled]="busy()||!selected().length||name.trim().length<2" (click)="save()">{{editing?'Salvar alterações':'Criar pessoa e publicar na Wiki'}}</button></div>
 }
 <div class="actions"><button class="secondary" [disabled]="busy()" (click)="cancel()">Cancelar</button>@if(editing){<button class="danger" [disabled]="busy()" (click)="deleteReview=true">Excluir pessoa da Wiki</button>}</div>
-@if(deleteReview){<div class="review"><p>Excluir esta identidade e liberar seus cadastros? As fotos, prêmios e estatísticas das copas serão preservados.</p><button class="danger" [disabled]="busy()" (click)="erase()">Confirmar exclusão</button><button (click)="deleteReview=false">Manter pessoa</button></div>}
+@if(deleteReview){<div class="review"><p>Excluir esta identidade e liberar seus cadastros? As avaliações da comunidade serão excluídas. As fotos, prêmios e estatísticas das copas serão preservados.</p><button class="danger" [disabled]="busy()" (click)="erase()">Confirmar exclusão</button><button (click)="deleteReview=false">Manter pessoa</button></div>}
 </section>}
 `,styles:[`
 .comparison-base{margin:16px 0 24px;padding:16px;border:1px solid var(--line)}.comparison-base>div{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}.comparison-base h3{margin:0 0 8px}.comparison-base p{margin:4px 0 0}
@@ -54,7 +54,7 @@ export class Identities implements OnInit,OnDestroy{
  ngOnDestroy(){this.generation++;}
  async ngOnInit(){try{this.editions.set(await this.api.all<Edition>('v1/championships'));await this.load();}catch(e){this.error.set(message(e));}}
  label(id:string){const e=this.editions().find(x=>x.id===id);return e?e.name+' · '+e.year+'/'+e.semester:id;}
- teamNames(source:Source){return source.teams?.length ? source.teams.map(team=>team.name).join(' · ') : 'Equipe não registrada';}
+ readonly teamNames=sourceTeamNames;
  currentCup(){return this.steps[this.step]?.id??'';}
  byCurrent=(s:Source)=>s.editionId===this.currentCup();
  isSelected(id:string){return (s:Source)=>s.id===id;}

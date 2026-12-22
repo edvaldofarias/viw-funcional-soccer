@@ -17,7 +17,13 @@ public sealed record SourceRow(Guid Id, Guid EditionId, string Name, Guid? Playe
 /// <summary>Equipe da inscrição original nessa copa, sem inferir qual transferência é a atual.</summary>
 public sealed record SourceTeamRow(Guid Id, string Name);
 /// <summary>Prêmio com situação e versão para edição concorrente.</summary>
-public sealed record AwardRow(Guid Id, Guid EditionId, Guid DefinitionId, Guid? MatchId, Guid? RoundId, Guid? SourcePlayerId, Guid? CoachId, string? Position, string Status, string Version, string? RecipientName = null);
+public sealed record AwardRow(Guid Id, Guid EditionId, Guid DefinitionId, Guid? MatchId, Guid? RoundId, Guid? SourcePlayerId, Guid? CoachId, string? Position, string Status, string Version, string? RecipientName = null, Guid? SelectionPhotoId = null);
+
+/// <summary>Jogador da edição e sua posição na seleção.</summary>
+public sealed record SelectionMember(Guid SourcePlayerId, [Required, StringLength(100)] string Position);
+/// <summary>Lista completa com versões dos prêmios ativos e JPEG opcional em Base64.</summary>
+public sealed record SelectionCommand(string Status, SelectionMember[] Members, Dictionary<Guid, string> Versions,
+    Guid? PreviousPhotoId, [StringLength(400000)] string? Photo, bool RemovePhoto);
 /// <summary>Categoria oficial de premiação.</summary>
 public sealed record DefinitionRow(Guid Id, string Code, string Name, string Scope, string RecipientKind);
 /// <summary>Designação de técnico e versão de edição.</summary>
@@ -25,6 +31,8 @@ public sealed record AssignmentRow(Guid Id, Guid EditionId, Guid TeamId, Guid Co
 /// <summary>Alteração auditada de cadastro oficial.</summary>
 public sealed class PersonCommand
 {
+    /// <summary>Somente jogadores: seleção completa dos vínculos. Omitir para manter os vínculos atuais.</summary>
+    [MinLength(1), MaxLength(1000)] public Guid[]? SourceIds { get; set; }
     /// <summary>Nome oficial exibido no portal.</summary>
     [Required, StringLength(100, MinimumLength=2)] public string Name { get; set; } = "";
     /// <summary>Segmento permanente da URL em letras minúsculas, números e hífens.</summary>

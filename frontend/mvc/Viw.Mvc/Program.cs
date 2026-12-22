@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.Options;
@@ -6,7 +7,15 @@ using Viw.Mvc.Filters;
 using Viw.Mvc.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddVoterAuthentication();
+builder.Services.AddScoped<PlayerRatingsClient>();
 builder.Services.AddScoped<PortalResponseFilter>();
+builder.Services.AddRateLimiter(options => {
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("wiki-report", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
+});
 builder.Services.AddControllersWithViews(options => {
     options.Filters.AddService<PortalResponseFilter>();
     if (!string.IsNullOrWhiteSpace(builder.Configuration["Visits:Key"])) options.Filters.Add<VisitFilter>();
@@ -55,6 +64,8 @@ app.UseRequestLocalization(new RequestLocalizationOptions {
 });
 app.UseStatusCodePagesWithReExecute("/erro/{0}");
 app.UseRouting();
+app.UseRateLimiter();
+app.UseAuthentication();
 app.MapHealthChecks("/health/live");
 app.MapStaticAssets();
 app.MapControllers().WithStaticAssets();

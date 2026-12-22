@@ -67,7 +67,7 @@ public sealed record MatchStage(Guid PhaseId, Guid? RoundId, string Group, strin
 public sealed record MatchPage(EditionDetailResponse Edition, MatchResponse Match, PageResponse<MatchPlayerResponse> Players, Pager Pager);
 public sealed record PlayerStatsPage(EditionDetailResponse Edition, PageResponse<PlayerStatisticsResponse> Players, Pager Pager);
 public sealed record TeamStatsPage(EditionDetailResponse Edition, PageResponse<TeamStatisticsResponse> Teams, Pager Pager);
-public sealed record AwardsPage(EditionDetailResponse Edition, PageResponse<AwardResponse> Awards, Pager Pager);
+public sealed record AwardsPage(EditionDetailResponse Edition, IReadOnlyList<AwardResponse> Awards);
 public sealed record WikiPlayersPage(PageResponse<PlayerResponse> Players, IReadOnlyList<EditionResponse> Editions, string? Search, Guid? EditionId, Pager Pager);
 public sealed record HistoricalStatisticsPage(string Category, IReadOnlyList<EditionResponse> Editions,
     Guid? EditionId, string? Search, IReadOnlyList<HistoricalStatisticsRow> Rows, string? PhaseFilter = null);
@@ -80,7 +80,8 @@ public sealed record HistoricalStatisticsRow(string Name, string Edition, Guid E
     string? MatchName = null, string? MatchUrl = null, GoalkeeperTotalsResponse? Goalkeeping = null,
     PlayerPodiumResponse? Podium = null);
 public sealed record WikiPlayerPage(PlayerDetailResponse Player, PageResponse<PlayerHistoryResponse> History,
-    PlayerConnectionsResponse Connections, Pager Pager, PlayerHistoryResponse? CurrentPodium);
+    PlayerConnectionsResponse Connections, Pager Pager, PlayerHistoryResponse? CurrentPodium,
+    RatingSummary? Ratings, bool LoginEnabled);
 public sealed record MatchCard(EditionResponse Edition, MatchResponse Match);
 public sealed record Pager(string Path, int Page, int PageSize, int TotalCount, Dictionary<string, string?>? Filters = null)
 {

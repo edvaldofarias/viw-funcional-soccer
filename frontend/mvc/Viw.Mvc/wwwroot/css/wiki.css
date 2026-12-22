@@ -1,0 +1,172 @@
+:root {
+  --wiki-size: 15px;
+  --wiki-accent: #2465b4;
+}
+[data-wiki-text="small"] { --wiki-size: 13px; }
+[data-wiki-text="large"] { --wiki-size: 18px; }
+[data-wiki-width="wide"] .shell { max-width: none; }
+main, .wiki-layout .wiki-article, .page-header > p:not(.eyebrow) { font-size: var(--wiki-size); }
+.js .wiki-layout .table-responsive:not(.is-table) .wiki-stats :is(tbody, tfoot) tr > * {
+  font-size: calc(var(--wiki-size) * .88);
+}
+.wiki-layout .wiki-toc, .wiki-appearance, .wiki-infobox dl, .wiki-stats,
+.wiki-gallery figcaption, .wiki-infobox figcaption, .wiki-career p,
+.wiki-record-context, .wiki-connection-list strong, .player-tile p {
+  font-size: calc(var(--wiki-size) * .88);
+}
+.wiki-article :is(.wiki-records, .wiki-career, .wiki-connections, .wiki-awards) h3,
+.wiki-infobox :is(h2,h3) { font-size: 1.15em; }
+.player-tile h2 { font-size: 1.3em; }
+.wiki-layout .wiki-toc {
+  position: static;
+  width: 100%;
+  display: block;
+  max-height: none;
+  overflow-wrap: anywhere;
+}
+.wiki-rail { min-width: 0; }
+@media (min-width: 1101px) {
+  .wiki-layout { grid-template-columns: 195px minmax(0, 1fr); }
+  .wiki-rail {
+    position: sticky;
+    top: 20px;
+    max-height: calc(100dvh - 40px);
+    overflow: auto;
+  }
+}
+.wiki-appearance { display: none; }
+.js .wiki-appearance {
+  display: block;
+  padding: 12px;
+  border-block: 1px solid var(--line);
+}
+.wiki-appearance summary { font-weight: 700; cursor: pointer; }
+.wiki-appearance summary::after {
+  content: "Mostrar";
+  margin-left: .6em;
+  padding: .2em .4em;
+  background: var(--line);
+  font-weight: 500;
+  font-size: .85em;
+  border-radius: 4px;
+}
+.wiki-appearance[open] summary::after { content: "Ocultar"; }
+.wiki-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.wiki-options legend {
+  font-size: 1em;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 4px;
+}
+.wiki-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 34px;
+}
+.wiki-options input { width: 18px; height: 18px; accent-color: var(--wiki-accent); }
+.wiki-clubs { list-style: none; margin: 0; padding: 0; }
+.wiki-clubs-head, .wiki-clubs li, .wiki-clubs-total {
+  display: grid;
+  grid-template-columns: 4.8em minmax(0, 1fr) 5.2em;
+  gap: 5px;
+  font-size: .82em;
+  padding: 7px 2px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.wiki-clubs-head, .wiki-clubs-total { font-weight: 700; }
+.wiki-clubs li, .wiki-clubs-total { border-top: 1px solid var(--line); }
+.wiki-clubs small { display: block; }
+.wiki-clubs-total { grid-template-columns: 1fr auto; margin-bottom: 12px; }
+:is(.wiki-clubs-head, .wiki-clubs li) span:last-child { text-align: right; }
+.wiki-performance {
+  display: flow-root;
+  padding: clamp(12px, 2vw, 24px);
+  margin: 24px 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  scroll-margin-top: 20px;
+  --bar: #2872ca;
+}
+.wiki-performance h2 { font-size: 1.5em; margin-bottom: 16px; }
+.wiki-performance label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wiki-metric {
+  padding: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  max-width: 100%;
+}
+.wiki-performance ul { list-style: none; margin: 18px 0; padding: 0; }
+.wiki-performance li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 14px;
+  font-size: .9em;
+  margin-block: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.wiki-performance li a { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.wiki-performance[data-metric="wins"], .wiki-performance[data-metric="goals"] { --bar: #14835e; }
+.wiki-performance[data-metric="red"], .wiki-performance[data-metric="losses"] { --bar: #dd495c; }
+.wiki-performance[data-metric="yellow"] { --bar: #d49c11; }
+.wiki-performance[data-metric="draws"] { --bar: #818ca2; }
+.wiki-performance progress {
+  appearance: none;
+  width: 100%;
+  height: 10px;
+  border: none;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--line);
+}
+.wiki-performance progress::-webkit-progress-bar { background: var(--line); }
+.wiki-performance progress::-webkit-progress-value { background: var(--bar); border-radius: 10px; }
+.wiki-performance progress::-moz-progress-bar { background: var(--bar); border-radius: 10px; }
+.wiki-performance small { color: var(--muted); }
+html:not(.js) .wiki-performance label { display: none; }
+html:not(.js) .wiki-performance h2::after { content: " · Jogos"; }
+
+[data-bs-theme="dark"] {
+  --ink: #e6ebf2;
+  --muted: #b2bfd0;
+  --paper: #101418;
+  --white: #1b2129;
+  --line: #394450;
+  --green: #89d9ba;
+  --wiki-accent: #89baff;
+  color-scheme: dark;
+}
+[data-bs-theme="dark"] :is(.site-footer, .filter-bar, .player-tile, .empty-state, .wiki-article, .wiki-gallery figure, .wiki-gallery img, .wiki-infobox, .player-dialog, .wiki-report) {
+  background: var(--white);
+  color: var(--ink);
+  border-color: var(--line);
+}
+[data-bs-theme="dark"] .wiki-layout .wiki-infobox { background: #232b36; }
+[data-bs-theme="dark"] .skip-link { color: #142c2e; }
+[data-bs-theme="dark"] .pagination > :is(a, span) { background: var(--white); }
+[data-bs-theme="dark"] .media-avatar { background-color: var(--line); color: var(--ink); }
+[data-bs-theme="dark"] .wiki-infobox :is(h2,h3) { background: #364357; }
+[data-bs-theme="dark"] .wiki-infobox-gold :is(h2,h3) { background: #604b20; }
+[data-bs-theme="dark"] .wiki-infobox-bronze :is(h2,h3) { background: #65412e; }
+[data-bs-theme="dark"] :is(.wiki-article a, .wiki-toc a, .wiki-connection-more summary) { color: var(--wiki-accent); }
+[data-bs-theme="dark"] :is(.wiki-article-header .eyebrow, .wiki-record-context, .breadcrumbs, .player-tile p, .result-count, .page-header p, .footer-inner p) { color: var(--muted); }
+[data-bs-theme="dark"] :is(.wiki-career article, .wiki-records article, .wiki-connections article, .wiki-awards article, .wiki-connection-list li, .wiki-layout .wiki-article) { border-color: var(--line); }
+[data-bs-theme="dark"] :is(.wiki-stats thead, .wiki-stats tfoot, .filter-bar input, .filter-bar select, .wiki-report input, .wiki-report textarea, .wiki-report select, .pagination a:hover) {
+  background: var(--paper);
+  color: var(--ink);
+}
+[data-bs-theme="dark"] :is(.button-primary, .pagination > span.current) { background: #285f50; color: white; }
+[data-bs-theme="dark"] .button-quiet { color: var(--ink); }
+[data-bs-theme="dark"] .rating-score span { color: #ffd872; }
+[data-bs-theme="dark"] .wiki-report .validation-summary-errors { color: #ffabb5; }
+[data-bs-theme="dark"] .wiki-layout .wiki-article .table-responsive tr > [data-label]::before { color: var(--muted); }

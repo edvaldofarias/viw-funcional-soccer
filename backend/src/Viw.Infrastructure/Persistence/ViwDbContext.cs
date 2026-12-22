@@ -15,6 +15,7 @@ public sealed class ViwDbContext(DbContextOptions<ViwDbContext> options) : DbCon
     public DbSet<CompetitionGroupTeam> CompetitionGroupTeamRecords => Set<CompetitionGroupTeam>();
     public DbSet<TeamEntry> TeamEntryRecords => Set<TeamEntry>();
     public DbSet<Player> PlayerRecords => Set<Player>();
+    public DbSet<PlayerRating> PlayerRatingRecords => Set<PlayerRating>();
     public DbSet<SourcePlayer> SourcePlayerRecords => Set<SourcePlayer>();
     public DbSet<PlayerIdentityLink> PlayerIdentityLinkRecords => Set<PlayerIdentityLink>();
     public DbSet<PlayerRegistration> PlayerRegistrationRecords => Set<PlayerRegistration>();

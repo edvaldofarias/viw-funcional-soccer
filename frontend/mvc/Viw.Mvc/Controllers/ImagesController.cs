@@ -10,7 +10,7 @@ public sealed class ImagesController(IHttpClientFactory clients, IOptions<ViwApi
     [HttpGet("/imagens/{kind}/{id:guid}")]
     public async Task<IActionResult> Image(string kind, Guid id, Guid? editionId, bool cover = false, CancellationToken ct = default)
     {
-        if (kind is not ("players" or "sourceplayers" or "teams" or "editions")) return NotFound();
+        if (kind is not ("players" or "sourceplayers" or "teams" or "editions" or "selections")) return NotFound();
         var path = $"api/media/{kind}/{id:D}?cover={cover}" + (editionId is {} edition ? $"&editionId={edition:D}" : "");
         var client = clients.CreateClient("media");
         using var response = await client.GetAsync(new Uri(new Uri(options.Value.BaseUrl), path), ct);
@@ -18,7 +18,7 @@ public sealed class ImagesController(IHttpClientFactory clients, IOptions<ViwApi
         if (!response.IsSuccessStatusCode) return NotFound();
         var type = response.Content.Headers.ContentType?.MediaType;
         if (type is not ("image/png" or "image/jpeg" or "image/gif" or "image/webp")) return NotFound();
-        Response.Headers.CacheControl = "public,max-age=300";
+        Response.Headers.CacheControl = kind == "selections" ? "no-store" : "public,max-age=300";
         return File(await response.Content.ReadAsByteArrayAsync(ct), type);
     }
 }

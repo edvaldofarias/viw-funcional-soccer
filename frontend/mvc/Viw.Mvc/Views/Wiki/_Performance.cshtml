@@ -1,0 +1,44 @@
+@model PlayerHistoryResponse[]
+@{
+    static long? Total(IEnumerable<long?> values) => values.Any(x => x is null) ? null : values.Sum();
+    var series = Model.GroupBy(x => x.Edition.Id).Select(group => {
+        var cards = group.Select(x => x.Discipline).FirstOrDefault(x => x != null);
+        return new {
+            Edition = group.First().Edition,
+            Played = Total(group.Select(x => x.Statistics?.KnownAppearances)),
+            Goals = Total(group.Select(x => x.Statistics?.Goals)),
+            Wins = Total(group.Select(x => (long?)x.Results?.Wins)),
+            Draws = Total(group.Select(x => (long?)x.Results?.Draws)),
+            Losses = Total(group.Select(x => (long?)x.Results?.Losses)),
+            Yellow = cards?.YellowCards ?? Total(group.Select(x => x.Statistics?.YellowCards)),
+            Red = cards?.RedCards ?? Total(group.Select(x => x.Statistics?.RedCards))
+        };
+    }).ToArray();
+    var maximum = Math.Max(1, series.Max(x => x.Played) ?? 0);
+}
+<div class="wiki-performance" id="desempenho" role="region" aria-labelledby="performance-title">
+    <h2 id="performance-title">Desempenho por campeonato</h2>
+    <label>Indicador
+        <select class="wiki-metric">
+            <option value="played">Jogos</option>
+            <option value="goals">Gols</option>
+            <option value="wins">Vitórias</option>
+            <option value="draws">Empates</option>
+            <option value="losses">Derrotas</option>
+            <option value="yellow">Cartões amarelos</option>
+            <option value="red">Cartões vermelhos</option>
+        </select>
+    </label>
+    <ul aria-live="polite">
+        @foreach (var row in series)
+        {
+            <li data-played="@row.Played" data-goals="@row.Goals" data-wins="@row.Wins" data-draws="@row.Draws"
+                data-losses="@row.Losses" data-yellow="@row.Yellow" data-red="@row.Red">
+                <a href="@PortalRoutes.Cup(row.Edition.Slug)">@row.Edition.Name · @row.Edition.Year/@row.Edition.Semester</a>
+                <progress aria-hidden="true" max="@maximum" value="@(row.Played ?? 0)"></progress>
+                <strong>@(row.Played?.ToString() ?? "—")</strong>
+            </li>
+        }
+    </ul>
+    <small>As barras comparam as edições pelo maior valor do indicador. “—” indica dado indisponível.</small>
+</div>

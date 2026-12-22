@@ -115,10 +115,10 @@ public sealed record PlayerPodiumRankingResponse(PlayerResponse Player, PlayerPo
     IReadOnlyList<EditionResponse> Editions);
 
 /// <summary>Jogos confirmados e resultados da carreira, sem duplicar partidas entre cadastros vinculados.</summary>
-/// <param name="Played">Jogos encerrados com participação confirmada, mesmo quando o placar é desconhecido.</param>
-/// <param name="Wins">Vitórias nos jogos com placar conhecido, sem pênaltis de desempate.</param>
-/// <param name="Draws">Empates nos jogos com placar conhecido, sem pênaltis de desempate.</param>
-/// <param name="Losses">Derrotas nos jogos com placar conhecido, sem pênaltis de desempate.</param>
+/// <param name="Played">Jogos encerrados com participação confirmada, mesmo quando o placar é desconhecido, exceto nos rankings por fase, que exigem placar.</param>
+/// <param name="Wins">Vitórias nos jogos com placar conhecido. Pênaltis de desempate só contam nos rankings por fase.</param>
+/// <param name="Draws">Empates nos jogos com placar conhecido. Nos rankings por fase, exclui jogos decididos nos pênaltis.</param>
+/// <param name="Losses">Derrotas nos jogos com placar conhecido. Pênaltis de desempate só contam nos rankings por fase.</param>
 public sealed record PlayerResultsResponse(long Played, int Wins, int Draws, int Losses);
 
 /// <summary>Totais nas edições em que o cadastro foi definido como goleiro; gols sofridos são da equipe durante a partida inteira.</summary>
@@ -153,12 +153,15 @@ public sealed record PlayerConnectionsResponse(IReadOnlyList<PlayerConnectionRes
 
 /// <summary>Resultados e gols acumulados de uma identidade unificada ou de um cadastro sem vínculo, para rankings entre jogadores.</summary>
 /// <param name="Player">Identidade canônica, com slug da Wiki, ou cadastro da edição sem vínculo, com slug vazio.</param>
-/// <param name="Results">Jogos com presença confirmada e resultados nos placares conhecidos, sem pênaltis de desempate.</param>
+/// <param name="Results">Jogos com presença confirmada e resultados nos placares conhecidos. Só o filtro de fase considera pênaltis de desempate.</param>
 /// <param name="Editions">Edições com registros em partidas encerradas, da mais recente para a mais antiga; um cadastro sem vínculo tem sempre uma.</param>
-/// <param name="Goals">Gols registrados em partidas encerradas, mesmo quando a presença não foi confirmada.</param>
+/// <param name="Goals">Gols registrados em partidas encerradas. Apenas o filtro de fase exige presença confirmada e placar para contar os gols.</param>
 /// <param name="HatTricks">Partidas encerradas em que o jogador marcou três ou mais gols.</param>
+/// <param name="UnbeatenStreak">Maior série sem derrota com alguma vitória. Nulo se não solicitado ou sem ordem cronológica segura.</param>
+/// <param name="WinlessStreak">Maior série sem vencer com alguma derrota. Nulo se não solicitado ou sem ordem cronológica segura.</param>
 public sealed record PlayerResultsRankingResponse(PlayerResponse Player, PlayerResultsResponse Results,
-    IReadOnlyList<EditionResponse> Editions, long Goals = 0, int HatTricks = 0);
+    IReadOnlyList<EditionResponse> Editions, long Goals = 0, int HatTricks = 0,
+    int? UnbeatenStreak = null, int? WinlessStreak = null);
 
 /// <summary>Totais de um jogador em uma edição específica.</summary>
 /// <param name="Player">Identidade canônica usada para consolidar os cadastros da fonte.</param>
@@ -272,4 +275,8 @@ public sealed record TeamStatisticsResponse(TeamResponse Team, int Played, int W
 /// <param name="Automatic">True quando a artilharia da edição encerrada concede o reconhecimento sem concessão editorial.</param>
 public sealed record AwardResponse(Guid Id, string Code, string Name, string Scope, Guid? MatchId,
     Guid? RoundId, Guid? SourcePlayerId, string? PlayerName, Guid? CoachId, string? CoachName,
-    string? Position, DateTimeOffset? ConfirmedAt, bool Automatic = false);
+    string? Position, DateTimeOffset? ConfirmedAt, bool Automatic = false)
+{
+    /// <summary>Arte da seleção confirmada na listagem de prêmios da edição.</summary>
+    public Guid? SelectionPhotoId { get; init; }
+}

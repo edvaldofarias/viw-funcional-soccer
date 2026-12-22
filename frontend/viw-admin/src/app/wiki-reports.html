@@ -1,0 +1,85 @@
+<header class="page-header">
+  <div><p class="eyebrow">VIW / Administração</p><h1>Relatos da Wiki</h1></div>
+</header>
+<p>Analise os erros informados pelos visitantes. O tratamento do relato não altera a Wiki.</p>
+<div class="toolbar">
+  <label>Status
+    <select [ngModel]="status" (ngModelChange)="status = $event; load()" [disabled]="busy()">
+      <option value="">Todos</option>
+      @for (item of statuses; track item) { <option [value]="item">{{item}}</option> }
+    </select>
+  </label>
+  <button [disabled]="busy()" (click)="load(page)">Atualizar</button>
+</div>
+@if (!selected() && error()) { <p class="error" role="alert">{{error()}}</p> }
+@if (result(); as data) {
+  @for (report of data.items; track report.id) {
+    <article class="panel">
+      <div class="actions">
+        <h2 class="mb-0">{{report.playerName}}</h2>
+        <span class="badge">{{report.status}}</span>
+      </div>
+      <p class="mt-2">{{report.category}} · {{report.createdAt | date:'dd/MM/yyyy HH:mm':'-0300'}}</p>
+      <button class="quiet" [disabled]="busy()" (click)="open(report)">
+        Ver detalhes <span class="visually-hidden">de {{report.playerName}}</span>
+      </button>
+    </article>
+  } @empty {
+    <p>Nenhum relato encontrado.</p>
+  }
+  @if (data.totalCount) {
+    <footer class="pagination">
+      <button class="secondary" (click)="load(page - 1)" [disabled]="busy() || page === 1">Anterior</button>
+      <span>Página {{page}} · Total: {{data.totalCount}}</span>
+      <button class="secondary" (click)="load(page + 1)" [disabled]="busy() || page * data.pageSize >= data.totalCount">Próxima</button>
+    </footer>
+  }
+}
+@if (selected(); as report) {
+  <dialog viwModal class="person-editor" aria-labelledby="report-title" (cancel)="$event.preventDefault(); close()">
+    <p class="eyebrow">{{report.status}}</p>
+    <h2 id="report-title">{{report.category}}</h2>
+    <dl>
+      <dt>Jogador</dt>
+      <dd>
+        @if (result()?.portalBaseUrl; as portal) {
+          <a [href]="portal + '/wiki/jogadores/id/' + report.playerId" target="_blank" rel="noopener noreferrer">{{report.playerName}} ↗</a>
+        } @else {
+          {{report.playerName}} — URL do portal não configurada.
+        }
+        <a class="d-block mt-2" [href]="'players?playerId=' + report.playerId" target="_blank" rel="noopener">Editar jogador e vínculos ↗</a>
+      </dd>
+      @if (report.edition) { <dt>Edição</dt><dd>{{report.edition}}</dd> }
+      @if (report.missingTeams) { <dt>Equipes ausentes</dt><dd>{{report.missingTeams}}</dd> }
+      @if (report.incorrectTeams) { <dt>Equipes incorretas</dt><dd>{{report.incorrectTeams}}</dd> }
+      @if (report.relatedPlayer) { <dt>Jogador relacionado</dt><dd>{{report.relatedPlayer}}</dd> }
+      <dt>Descrição</dt><dd>{{report.details}}</dd>
+      @if (report.evidence) { <dt>Evidência</dt><dd>{{report.evidence}}</dd> }
+    </dl>
+    <section class="review">
+      <h3>Histórico de tratamento (Brasília)</h3>
+      <div>Enviado em {{report.createdAt | date:'dd/MM/yyyy HH:mm':'-0300'}}</div>
+      @if (report.readAt) { <div>Lido em {{report.readAt | date:'dd/MM/yyyy HH:mm':'-0300'}}</div> }
+      @if (report.finishedAt) {
+        <div>{{report.status}} em {{report.finishedAt | date:'dd/MM/yyyy HH:mm':'-0300'}}
+          @if (report.finishedBy) { por {{report.finishedBy}} }
+        </div>
+      }
+      @if (report.resolution) { <dl class="mt-2 mb-0"><dt>Justificativa</dt><dd>{{report.resolution}}</dd></dl> }
+    </section>
+    @if (report.status === 'Lido') {
+      <label>Justificativa obrigatória (até 3.000 caracteres)
+        <textarea class="form-control" rows="4" required maxlength="3000" [(ngModel)]="resolution" [disabled]="busy() || conflict()"></textarea>
+      </label>
+      <p>Descreva a correção feita na Wiki ou explique o motivo do fechamento sem correção.</p>
+    }
+    @if (error()) { <p class="error" role="alert">{{error()}}</p> }
+    <div class="actions">
+      <button class="secondary" [disabled]="busy()" (click)="close()">Voltar à lista</button>
+      @if (report.status === 'Lido' && !conflict()) {
+        <button class="secondary" [disabled]="busy() || !resolution.trim()" (click)="finish('Fechado')">Fechar sem correção</button>
+        <button [disabled]="busy() || !resolution.trim()" (click)="finish('Resolvido')">Resolver</button>
+      }
+    </div>
+  </dialog>
+}

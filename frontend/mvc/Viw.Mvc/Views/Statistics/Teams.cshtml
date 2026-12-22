@@ -6,7 +6,15 @@
 } else {
     <div class="table-wrap"><table data-table-page="@Model.Pager.Page">
         <caption class="sr-only">Resultados acumulados das equipes, sem classificação por pontos</caption>
-        <thead><tr><th>Equipe</th><th class="numeric">Jogos</th><th class="numeric"><abbr title="Vitórias">V</abbr></th><th class="numeric"><abbr title="Empates">E</abbr></th><th class="numeric"><abbr title="Derrotas">D</abbr></th><th class="numeric">Gols pró</th><th class="numeric">Gols contra</th><th class="numeric">Saldo</th></tr></thead>
+        <thead><tr><th>Equipe</th>
+            <th class="numeric"><abbr title="Jogos">J</abbr></th>
+            <th class="numeric"><abbr title="Vitórias">V</abbr></th>
+            <th class="numeric"><abbr title="Empates">E</abbr></th>
+            <th class="numeric"><abbr title="Derrotas">D</abbr></th>
+            <th class="numeric"><abbr title="Gols pró">GP</abbr></th>
+            <th class="numeric"><abbr title="Gols contra">GC</abbr></th>
+            <th class="numeric"><abbr title="Saldo de gols">SG</abbr></th>
+        </tr></thead>
         <tbody>@foreach (var item in Model.Teams.Items) {
             <tr><td><a class="person-link" href="@PortalRoutes.Team(Model.Edition.Edition.Slug, item.Team.Id)"><viw-avatar kind="teams" entity-id="@(item.Team.Id)" name="@(item.Team.Name)" class="team-avatar small"></viw-avatar>@item.Team.Name</a></td><td class="numeric">@item.Played</td><td class="numeric">@item.Wins</td><td class="numeric">@item.Draws</td><td class="numeric">@item.Losses</td><td class="numeric strong">@item.GoalsFor</td><td class="numeric">@item.GoalsAgainst</td><td class="numeric">@(item.GoalsFor - item.GoalsAgainst)</td></tr>
         }</tbody>

@@ -1,0 +1,57 @@
+<p>A situação vale para a seleção inteira. Ao salvar, os jogadores removidos terão a premiação revogada.</p>
+@if(original.length && status === 'Draft' && hasConfirmed){
+  <p class="review">Salvar como rascunho retirará do portal os jogadores já confirmados nesta seleção.</p>
+}
+<label>Situação da seleção
+  <select class="form-select" [(ngModel)]="status">
+    <option value="Draft">Rascunho</option>
+    <option value="Confirmed">Confirmado</option>
+    @if(original.length){<option value="Revoked">Revogado</option>}
+  </select>
+</label>
+@if(status === 'Revoked'){
+  <p class="review">Ao salvar, todos os prêmios desta seleção serão revogados e a foto será excluída.</p>
+} @else {
+  <label>Buscar jogador ou equipe desta copa
+    <input class="form-control" [(ngModel)]="search" type="search" (keydown.enter)="$event.preventDefault()">
+  </label>
+  <div class="choices roster">
+    @for(p of available();track p.id){
+      <button type="button" class="btn btn-outline-primary secondary" (click)="add(p)">
+        <viw-player-photo [sourceId]="p.id" [name]="p.name"/> + {{p.name}} <small>{{teamNames(p)}}</small>
+      </button>
+    } @empty { <p>Nenhum jogador disponível.</p> }
+  </div>
+  <h3>Selecionados ({{members.length}})</h3>
+  @for(m of members;track m;let i=$index){
+    <div class="member">
+      <viw-player-photo [sourceId]="m.sourcePlayerId" [name]="m.name"/>
+      <strong>{{m.name}}</strong>
+      <label>Posição de {{m.name}}
+        <select class="form-select" [(ngModel)]="m.position" required>
+          <option value="" disabled>Selecione a posição</option>
+          @if(m.position && !positions.includes(m.position)){
+            <option [value]="m.position">{{m.position}} (posição anterior)</option>
+          }
+          @for(position of positions;track position){<option [value]="position">{{position}}</option>}
+        </select>
+      </label>
+      <button type="button" class="secondary" (click)="members.splice(i,1)">Remover</button>
+    </div>
+  }
+  @if(members.length && !valid()){<p>Preencha todas as posições e remova jogadores repetidos.</p>}
+  <label>Foto da seleção (opcional) · JPEG, PNG ou WebP
+    <input type="file" #file accept="image/jpeg,image/png,image/webp" [disabled]="processing() || busy()"
+      (change)="upload(file.files?.[0]); file.value=''">
+  </label>
+  @if(processing()){<p role="status">Preparando foto…</p>}
+  @if(photo() || (previousPhotoId && !removePhoto)){
+    <p>Confira se a foto corresponde aos jogadores selecionados. Alterar a lista não altera a imagem.</p>
+    <img [src]="photo() ? 'data:image/jpeg;base64,' + photo() : '/api/admin/selection-photos/' + previousPhotoId" alt="Prévia da seleção">
+    <button type="button" class="secondary" (click)="photo.set(null);removePhoto=true">Remover foto</button>
+  }
+}
+<p role="alert" class="error">{{error()}}</p>
+<button type="button" [disabled]="busy() || processing() || !valid()" (click)="submit()">
+  {{status === 'Revoked' ? 'Revogar seleção inteira' : 'Salvar seleção'}}
+</button>

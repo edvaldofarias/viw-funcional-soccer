@@ -71,7 +71,7 @@ public sealed partial class AdminService
             var visible = Visible(content, teacher ? "coaches" : "locations");
             if (upload is not null)
             {
-                var photo = new HomePhoto { Jpeg = DecodePhoto(upload, teacher), Visible = visible };
+                var photo = new HomePhoto { Jpeg = DecodePhoto(upload, teacher ? (480, 480) : (960, 360)), Visible = visible };
                 db.Add(photo);
                 return photo.Id;
             }
@@ -118,16 +118,16 @@ public sealed partial class AdminService
         return saved;
     }
 
-    private static byte[] DecodePhoto(string upload, bool teacher)
+    private static byte[] DecodePhoto(string upload, (int Width, int Height)? dimensions = null)
     {
         var bytes = new byte[300_000];
         if (upload.Length > 400_000 || !Convert.TryFromBase64String(upload, bytes, out var size) || size == 0)
             throw new AdminRuleException("Envie uma foto JPEG de até 300 KB.");
         using var data = SKData.CreateCopy(bytes.AsSpan(0, size));
         using var codec = SKCodec.Create(data);
-        var dimensions = teacher ? (480, 480) : (960, 360);
         if (codec is null || codec.EncodedFormat != SKEncodedImageFormat.Jpeg ||
-            (codec.Info.Width, codec.Info.Height) != dimensions)
+            codec.Info.Width > 2048 || codec.Info.Height > 2048 ||
+            (dimensions is { } expected && (codec.Info.Width, codec.Info.Height) != expected))
             throw new AdminRuleException("Confira o formato JPEG e o enquadramento da foto.");
         using var bitmap = new SKBitmap(codec.Info);
         if (codec.GetPixels(bitmap.Info, bitmap.GetPixels()) != SKCodecResult.Success)

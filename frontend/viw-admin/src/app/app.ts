@@ -5,7 +5,7 @@ import { NgIcon } from '@ng-icons/core';
 import {
  bootstrapPeople, bootstrapGrid, bootstrapIntersect, bootstrapTrophy, bootstrapPersonBadge,
  bootstrapShieldCheck, bootstrapClockHistory, bootstrapPersonLock, bootstrapBarChart,
- bootstrapKey, bootstrapList, bootstrapSun, bootstrapMoonStars, bootstrapSliders, bootstrapFlag, bootstrapHouse, bootstrapBell
+ bootstrapKey, bootstrapList, bootstrapSun, bootstrapMoonStars, bootstrapSliders, bootstrapFlag, bootstrapHouse, bootstrapBell, bootstrapEye
 } from '@ng-icons/bootstrap-icons';
 import { Api, message, pendingRequests, sessionReady, Session } from './api';
 import { ViwModal } from './modal';
@@ -50,6 +50,7 @@ export class App implements OnInit {
    {group:'Administração', path:'audit', label:'Histórico de alterações', icon:bootstrapClockHistory},
    {reviewer:true, path:'wiki-reports', label:'Relatos da Wiki', icon:bootstrapBell},
    {admin:true, path:'home', label:'Home', icon:bootstrapHouse},
+   {admin:true, path:'raio-x', label:'RAIO-X', icon:bootstrapEye},
    {admin:true, path:'championships', label:'Campeonatos', icon:bootstrapFlag},
    {admin:true, path:'accounts', label:'Contas e acessos', icon:bootstrapPersonLock},
    {admin:true, path:'visits', label:'Visitas', icon:bootstrapBarChart},

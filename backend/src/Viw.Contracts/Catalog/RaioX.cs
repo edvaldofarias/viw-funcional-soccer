@@ -1,5 +1,8 @@
 namespace Viw.Contracts.Catalog;
 
+/// <summary>Disponibilidade pública do menu e das páginas do RAIO-X.</summary>
+public sealed record RaioXVisibility(bool Enabled);
+
 /// <summary>Dois rankings independentes de até dez jogadores: gols marcados e jogos como goleiro.</summary>
 public sealed record RaioXRankingResponse(IReadOnlyList<PlayerResultsRankingResponse> Scorers,
     IReadOnlyList<GoalkeeperRankingResponse> Goalkeepers);

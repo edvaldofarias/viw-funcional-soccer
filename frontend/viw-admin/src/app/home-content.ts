@@ -24,6 +24,7 @@ export interface Unit extends Photo {
 export interface Teacher extends Photo { coachId: string; name: string; role: string; bio: string; }
 export interface HomeContent {
   version: string;
+  legendsHome: boolean;
   enabled: boolean;
   instagram: string;
   phone: string;

@@ -7,6 +7,7 @@ bootstrapApplication(App,{providers:[provideHttpClient(withInterceptors([loading
  {path:'',pathMatch:'full',redirectTo:'players'},
  {path:'wiki-reports',canActivate:[reviewerOnly],loadComponent:()=>import('./app/wiki-reports').then(m=>m.WikiReports)},
  {path:'home',canActivate:[administratorOnly],loadComponent:()=>import('./app/home').then(m=>m.Home)},
+ {path:'raio-x',canActivate:[administratorOnly],loadComponent:()=>import('./app/raio-x').then(m=>m.RaioX)},
  {path:'visits',loadComponent:()=>import('./app/visits').then(m=>m.Visits)},
  {path:'championships',loadComponent:()=>import('./app/championships').then(m=>m.Championships)},
  {path:'identities',loadComponent:()=>import('./app/identities').then(m=>m.Identities)}, {path:'positions',loadComponent:()=>import('./app/positions').then(m=>m.Positions)},

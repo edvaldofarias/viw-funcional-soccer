@@ -12,8 +12,14 @@ null).ToArray();
     var goals = scored.Sum(x => (long)x.HomeScore!.Value + x.AwayScore!.Value);
     var scorerGroups = Model.Scorers.Where(x => x.Statistics.Goals > 0).GroupBy(x => x.Statistics.Goals)
         .OrderByDescending(x => x.Key).Take(3).ToArray();
-    var bestPlayers = Model.Awards.Where(x => x.Scope == "Championship" && x.SourcePlayerId != null &&
-        x.Code is "official-ballon-dor" or "ballon-dor").ToArray();
+    var individualAwards = Model.Awards.Where(x => x.Scope == "Championship" && x.SourcePlayerId != null).ToArray();
+    var editorialHighlights = new[]
+    {
+        (Eyebrow: "BALLON D’OR", Title: "Melhor jogador da copa",
+            Awards: individualAwards.Where(x => x.Code is "official-ballon-dor" or "ballon-dor").ToArray()),
+        (Eyebrow: "DESTAQUE NO GOL", Title: "Melhor goleiro do campeonato",
+            Awards: individualAwards.Where(x => x.Code == "official-best-goalkeeper").ToArray())
+    };
     var scorerLabels = new[] { "Artilheiro", "Vice-artilheiro", "Terceiro artilheiro" };
     var podiumLabels = new[] { "Campeão", "Vice-campeão", "Terceiro lugar" };
     IReadOnlyList<StandingRow> Leaders(Func<StandingRow, long> metric, bool ascending = false)
@@ -101,19 +107,22 @@ Math.Abs((long)x.HomeScore!.Value - x.AwayScore!.Value)).ThenBy(x => x.Scheduled
                             }
                         </article>
                     }
-                    <article class="competition-highlight">
-                        <p class="eyebrow">BALLON D’OR</p>
-                        <h3>Melhor jogador da copa</h3>
-                        @foreach (var award in bestPlayers)
-                        {
-                            <p><partial name="_EditionPlayerTrigger"
-                                            model='new EditionPlayerTrigger(cup, award.SourcePlayerId, award.PlayerName ?? "Jogador")' /></p>
+                    @foreach (var highlight in editorialHighlights)
+                    {
+                        <article class="competition-highlight">
+                            <p class="eyebrow">@highlight.Eyebrow</p>
+                            <h3>@highlight.Title</h3>
+                            @foreach (var award in highlight.Awards)
+                            {
+                                <p><partial name="_EditionPlayerTrigger"
+                                             model='new EditionPlayerTrigger(cup, award.SourcePlayerId, award.PlayerName ?? "Jogador")' /></p>
                             }
-                            @if (bestPlayers.Length == 0)
+                            @if (highlight.Awards.Length == 0)
                             {
                                 <p class="muted">Prêmio ainda não confirmado.</p>
                             }
                         </article>
+                    }
                     </div>
                 </section>
             }

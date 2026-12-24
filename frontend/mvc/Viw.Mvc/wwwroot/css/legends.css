@@ -1,0 +1,251 @@
+.legends {
+  --gold: #ffdb83;
+  overflow: clip;
+  background: #061f21;
+  color: #fff;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.legends :is(h1,h2,h3,p) { color: inherit; }
+.legends h1, .legends h2 {
+  font-size: clamp(2.35rem, 8vw, 7.4rem);
+  font-weight: 900;
+  letter-spacing: -.065em;
+  line-height: .99;
+  text-wrap: balance;
+}
+.legends h2 { font-size: clamp(2.2rem, 6vw, 5rem); }
+.legends em { color: var(--lime); }
+.legends p:not(.legend-label) {
+  max-width: 45ch;
+  margin: 1.4rem auto;
+  font-size: clamp(1rem, 1.6vw, 1.25rem);
+}
+.legend-label, .legend-down {
+  font: 700 .8rem/1.5 ui-monospace, monospace;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+.legends p.legend-label { color: var(--gold); margin: 1rem 0 1.5rem; }
+.legend-hero, .legend-join {
+  background: radial-gradient(ellipse at center, #236154, transparent 70%);
+}
+.legend-hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+  min-height: 85svh;
+  padding: 3rem 0;
+  overflow: hidden;
+  background-image: radial-gradient(ellipse, #19584e 0%, #061f21cc 72%),
+    repeating-linear-gradient(90deg, transparent 0 79px, #bdfed333 79px 80px),
+    repeating-linear-gradient(0deg, transparent 0 79px, #bdfed333 79px 80px);
+}
+.legend-orbit {
+  position: absolute;
+  z-index: -1;
+  width: min(93vw, 1160px);
+  aspect-ratio: 1;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  border-radius: 50%;
+  border: 1px dashed #d2f67a66;
+  box-shadow: 0 0 0 7vw #ffffff05, inset 0 0 0 9vw #ffffff04;
+}
+.legend-orbit span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: clamp(38px, 6vw, 82px);
+  aspect-ratio: 1;
+  background: var(--lime);
+  color: var(--ink);
+  font: italic 900 clamp(1rem, 2vw, 2rem) system-ui;
+  rotate: -15deg;
+}
+.legend-orbit span:nth-child(1) { left: 1%; top: 25%; }
+.legend-orbit span:nth-child(2) { right: 3%; top: 22%; background: var(--gold); }
+.legend-orbit span:nth-child(3) { right: 1%; bottom: 25%; }
+.legend-orbit span:nth-child(4) { left: 3%; bottom: 22%; background: white; }
+.legend-hero form {
+  display: flex;
+  margin: 2rem auto 1rem;
+  width: min(100%, 560px);
+  padding: 6px;
+  border-radius: 50px;
+  background: white;
+  box-shadow: 0 10px 60px #0005;
+}
+.legend-hero input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0 4%;
+  font: 1rem system-ui;
+  color: var(--ink);
+  border-radius: inherit;
+}
+.legend-hero button {
+  border: none;
+  border-radius: inherit;
+  padding: 1rem clamp(.7rem, 3vw, 2rem);
+  background: var(--lime);
+  color: var(--ink);
+  font-weight: 800;
+  cursor: pointer;
+}
+.legend-hero a { color: white; text-decoration: underline; text-underline-offset: 4px; }
+.legend-hero .legend-down { display: block; margin-top: 3rem; color: var(--lime); text-decoration: none; }
+.legend-strip {
+  white-space: nowrap;
+  background: var(--lime);
+  color: var(--ink);
+  padding: .7em 0;
+  font: italic 900 3vw/1 system-ui;
+  rotate: -2deg;
+  margin-inline: -2%;
+}
+.legend-album, .legend-archive, .legend-join { padding-block: clamp(4rem, 9vw, 9rem); }
+.legend-album { background: radial-gradient(ellipse, #a5843844, transparent 68%); }
+.legend-deck {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2rem;
+  margin: 3rem auto;
+}
+@media (min-width: 1080px) {
+  .legend-deck:has(> :nth-child(4)) { gap: 1rem; }
+  .legend-deck:has(> :nth-child(4)) .legend-card { flex-basis: calc(25% - .75rem); }
+}
+@media (max-width: 1079px) {
+  .legend-deck { max-width: 680px; }
+}
+.legend-card[data-medal="gold"] {
+  --shine: #fff4bd;
+  --shade: #c99639;
+  --highlight: #fff0af;
+  --edge: #d2a54b;
+  color: #382407;
+}
+.legend-card[data-medal="silver"] {
+  --shine: #f6fbff;
+  --shade: #99aabd;
+  --highlight: #ecf3fc;
+  --edge: #aab8c9;
+  color: #17283b;
+}
+.legend-card[data-medal="bronze"] {
+  --shine: #ffd7b0;
+  --shade: #c17749;
+  --highlight: #ffc799;
+  --edge: #cd8656;
+  color: #2d1307;
+}
+.legend-card {
+  --shine: #dcf8ef;
+  --shade: #75b7a1;
+  --highlight: #c1efdb;
+  --edge: #80c4ac;
+  position: relative;
+  flex: 0 1 310px;
+  min-width: 0;
+  padding: 2.6rem 1.3rem 3.6rem;
+  background: linear-gradient(115deg, transparent 38%, #fff9 46%, transparent 54%) 100% 0/300% 100%,
+    repeating-linear-gradient(130deg, transparent 0 18px, #fff2 19px 20px),
+    linear-gradient(145deg, var(--shine) 6%, var(--shade) 32%, var(--highlight) 56%, var(--edge) 90%);
+  clip-path: polygon(50% 0,89% 4%,92% 9%,100% 12%,100% 86%,95% 91%,50% 100%,5% 91%,0 86%,0 12%,8% 9%,11% 4%);
+  color: var(--ink);
+  text-decoration: none;
+}
+.legend-card:is(:hover,:focus-visible) {
+  background-position: 0 0;
+  box-shadow: inset 0 0 0 6px white;
+}
+.legend-card .legend-label img { vertical-align: middle; margin-inline: .25rem; }
+.legend-card:has(.legend-portrait img.is-loading) { visibility: hidden; }
+.legend-card .legend-portrait {
+  display: grid;
+  place-items: center;
+  margin: .8rem auto;
+  width: min(74%, 172px);
+  aspect-ratio: 1;
+  background: var(--ink);
+  color: var(--gold);
+  border: 4px solid var(--shine);
+  box-shadow: 0 0 0 2px var(--shade);
+  border-radius: 50%;
+  font-size: 3rem;
+}
+.legend-portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.legend-card h3 { font-size: 1.55rem; text-transform: uppercase; font-weight: 900; margin: 1rem 0; }
+.legend-card dl {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  border-block: 1px solid #35210866;
+  padding: .8rem 0;
+  gap: .8rem;
+  margin-bottom: 1rem;
+}
+.legend-card dl div { display: flex; flex-direction: column-reverse; }
+.legend-card dt { font-size: .75rem; text-transform: uppercase; }
+.legend-card dd { margin: 0; font: 900 1.8rem/1.1 system-ui; }
+.legend-archive { background: #f7f7ed; color: var(--ink); text-align: left; }
+.legend-archive p.legend-label { color: var(--green); }
+.legend-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 1rem;
+  margin-top: 3rem;
+}
+.legend-links a {
+  background: #e6ecdf;
+  color: var(--ink);
+  padding: clamp(1.4rem, 3vw, 3rem);
+  border-radius: 1.5rem;
+  text-decoration: none;
+}
+.legend-links a:nth-child(3n+1) { background: var(--lime); }
+.legend-links a:nth-child(3n+2) { background: var(--ink); color: white; }
+.legend-links b { display: block; margin-bottom: 1rem; font-size: clamp(1.4rem, 2.3vw, 2rem); letter-spacing: -.05em; }
+.legend-links img { float: right; object-fit: contain; max-width: 30%; }
+.legend-join .button-row { justify-content: center; }
+.legend-join .button:not(.button-lime) { color: white; border: 1px solid; white-space: normal; }
+@media (max-width: 850px) {
+  .legend-orbit { top: 13%; width: 86vw; aspect-ratio: 3; }
+  .legend-orbit span:nth-child(n+3) { display: none; }
+  .legend-strip { font-size: 2.9vw; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .legend-hero .shell > * { animation: legend-rise .7s backwards; }
+  .legend-hero form, .legend-hero a { animation-delay: .2s; }
+  .legend-card, .legend-links a { transition: translate .35s, background-position .85s; }
+  .legend-card:is(:hover,:focus-visible), .legend-links a:is(:hover,:focus-visible) { translate: 0 -8px; }
+  @supports (animation-timeline: view()) {
+    .legends .reveal {
+      animation: legend-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 65%;
+    }
+    .legends .legend-card { animation-name: legend-deal; }
+    .legend-card:nth-child(odd) { --angle: -14deg; }
+    .legend-card:nth-child(even) { --angle: 14deg; }
+    .legend-orbit {
+      animation: legend-spin linear both;
+      animation-timeline: scroll();
+      animation-range: 0 80vh;
+    }
+  }
+}
+@keyframes legend-rise {
+  from { opacity: 0; transform: translateY(44px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes legend-deal {
+  from { opacity: 0; transform: perspective(900px) rotateY(75deg) rotate(var(--angle)) translateY(90px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes legend-spin { to { rotate: 55deg; } }

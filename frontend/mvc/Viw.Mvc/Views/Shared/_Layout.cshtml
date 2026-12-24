@@ -3,10 +3,11 @@
     var meta = ViewData["Seo"] as SeoMetadata ?? Seo.Create("VIW Funcional Soccer", "As copas, os jogos e a história do futebol da VIW.", Context.Request.Path.Value ?? "/", true);
     var path = Context.Request.Path.Value ?? "/";
     var title = meta.Title.Contains("VIW", StringComparison.OrdinalIgnoreCase) ? meta.Title : meta.Title + " · VIW Funcional Soccer";
-    var navigation = new (string Url, string Label)[] {
+    var navigation = new List<(string Url, string Label)> {
         ("/", "Início"), ("/campeonatos", "Campeonatos"),
         ("/estatisticas", "Estatísticas"), ("/raio-x", "RAIO-X"), ("/versus", "Versus"), ("/wiki", "Wiki VIW")
     };
+    if (ViewData["RaioXEnabled"] is not true) navigation.RemoveAll(item => item.Url == "/raio-x");
 }
 <!DOCTYPE html>
 <html lang="pt-BR">

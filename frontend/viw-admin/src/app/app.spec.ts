@@ -111,12 +111,13 @@ describe('Aparência e navegação do Admin', () => {
     fixture.detectChanges();
     const menu = () => fixture.nativeElement.querySelector('nav').textContent;
     expect(menu()).toContain('Jogadores');
-    expect(menu()).not.toMatch(/Contas e acessos|Visitas|Campeonatos|Home/);
+    expect(menu()).not.toMatch(/Contas e acessos|Visitas|Campeonatos|Home|RAIO-X/);
     roles.set(['Administrator']);
     fixture.detectChanges();
     expect(menu()).toContain('Relatos da Wiki');
     expect(menu()).toContain('Visitas');
     expect(menu()).toContain('Home');
+    expect(menu()).toContain('RAIO-X');
     expect(menu()).toContain('Campeonatos');
     expect(menu()).toContain('Contas e acessos');
   });

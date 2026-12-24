@@ -7,6 +7,10 @@ using Viw.Mvc.Filters;
 using Viw.Mvc.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddResponseCompression(options => {
+    options.EnableForHttps = true;
+    options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
+});
 builder.AddVoterAuthentication();
 builder.Services.AddScoped<PlayerRatingsClient>();
 builder.Services.AddScoped<PortalResponseFilter>();
@@ -18,6 +22,7 @@ builder.Services.AddRateLimiter(options => {
 });
 builder.Services.AddControllersWithViews(options => {
     options.Filters.AddService<PortalResponseFilter>();
+    if (builder.Configuration["Media:Driver"] == "R2") options.Filters.Add<MediaLinkFilter>();
     if (!string.IsNullOrWhiteSpace(builder.Configuration["Visits:Key"])) options.Filters.Add<VisitFilter>();
 });
 builder.Services.AddHttpClient("visits", (services, client) => {
@@ -53,6 +58,8 @@ builder.Services.AddScoped<SitemapService>();
 builder.Services.Configure<ForwardedHeadersOptions>(options => options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
 var app = builder.Build();
 app.UseForwardedHeaders();
+app.UseWhen(ctx => HttpMethods.IsGet(ctx.Request.Method) && !ctx.Request.Path.StartsWithSegments("/wiki/jogadores"),
+    branch => branch.UseResponseCompression());
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/erro");

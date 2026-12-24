@@ -17,10 +17,12 @@ internal sealed class PortalFixture : WebApplicationFactory<Program>
     public FixtureInstagram Instagram { get; } = new();
     public string? InstagramToken { get; set; }
     public bool Indexing { get; set; } = true;
+    public bool UseR2 { get; init; }
     protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseEnvironment("Development")
         .ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ViwApi:BaseUrl"] = "http://api.test/",
+            ["Media:Driver"] = UseR2 ? "R2" : "Local",
             ["Site:PublicBaseUrl"] = "https://viw.test/",
             ["Site:EnableIndexing"] = Indexing.ToString(),
             ["Instagram:AccessToken"] = InstagramToken
@@ -92,6 +94,7 @@ internal sealed class FixtureApi : HttpMessageHandler
     public GoalkeeperTotalsResponse? PlayerGoalkeeping { get; set; }
     public int? CupsPlayed { get; set; } = 1;
     public ConcurrentBag<string> Requests { get; } = [];
+    public string?[]? MediaLinks { get; set; }
     private EditionResponse Edition => new(EditionId, Guid.Empty, Slug, "Copa de Teste", 2026, 2, Archived ? "Archived" : "Active", "America/Sao_Paulo", null, null);
     private static TeamResponse Home => new(HomeId, "Aurora", null);
     private static TeamResponse Away => new(AwayId, "Estrela", null);
@@ -108,6 +111,8 @@ internal sealed class FixtureApi : HttpMessageHandler
         if (Fail) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
         if (Malformed) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("invalid-json") });
         var path = request.RequestUri.AbsolutePath;
+        if (request.Method == HttpMethod.Post && path == "/api/media/links")
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(MediaLinks) });
         if (request.Method == HttpMethod.Post && path == $"/internal/wiki-reports/{PlayerId:D}")
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
         var query = QueryHelpers.ParseQuery(request.RequestUri.Query);
@@ -122,6 +127,9 @@ internal sealed class FixtureApi : HttpMessageHandler
         var root = "/api/v1/championships/" + Slug;
         HttpResponseMessage response;
         if (path == "/api/v1/home") response = Json(HomePage);
+        else if (path == "/api/v1/raio-x/visibility") response = Json(new RaioXVisibility(HomePage.RaioXEnabled));
+        else if (!HomePage.RaioXEnabled && path.StartsWith("/api/v1/raio-x", StringComparison.Ordinal))
+            response = new(HttpStatusCode.NotFound);
         else if (path == "/api/v1/raio-x") response = Json(RaioXRanking);
         else if (RaioXProfiles.TryGetValue(path, out var profile)) response = Json(profile);
         else if (path.StartsWith("/api/v1/home/photos/") && HomePhoto is not null)

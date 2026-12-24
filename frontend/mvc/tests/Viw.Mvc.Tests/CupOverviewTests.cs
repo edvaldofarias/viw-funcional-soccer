@@ -116,6 +116,39 @@ public sealed class CupOverviewTests
     }
 
     [Fact]
+    public async Task Archived_championship_highlights_confirmed_goalkeepers_and_ballon_dor_separately()
+    {
+        await using var fixture = new PortalFixture();
+        fixture.Api.Archived = true;
+        var goalkeeperId = Guid.NewGuid();
+        var secondGoalkeeperId = Guid.NewGuid();
+        var bestPlayer = new AwardResponse(Guid.NewGuid(), "official-ballon-dor", "Ballon d’Or", "Championship",
+            null, null, FixtureApi.PlayerId, "Craque da copa", null, null, null, DateTimeOffset.UtcNow);
+        var bestGoalkeeper = bestPlayer with
+        {
+            Id = Guid.NewGuid(), Code = "official-best-goalkeeper", Name = "Melhor goleiro do campeonato",
+            SourcePlayerId = goalkeeperId, PlayerName = "Goleiro premiado"
+        };
+        fixture.Api.EditionAwards = [bestGoalkeeper, bestPlayer,
+            bestGoalkeeper with { Id = Guid.NewGuid(), SourcePlayerId = secondGoalkeeperId, PlayerName = "Outro goleiro premiado" }];
+        using var client = fixture.CreateClient();
+
+        var html = Decode(await client.GetStringAsync(Root));
+        var highlights = Regex.Matches(html, """<article class="competition-highlight">[\s\S]*?</article>""");
+        var goalkeepers = highlights.Single(x => x.Value.Contains("<h3>Melhor goleiro do campeonato</h3>", StringComparison.Ordinal)).Value;
+        goalkeepers.ShouldContain($"data-player-details-url=\"{Root}/jogadores/{goalkeeperId:D}\"");
+        goalkeepers.ShouldContain($"data-player-details-url=\"{Root}/jogadores/{secondGoalkeeperId:D}\"");
+        goalkeepers.ShouldNotContain("Craque da copa");
+        highlights.Single(x => x.Value.Contains("<h3>Melhor jogador da copa</h3>", StringComparison.Ordinal))
+            .Value.ShouldContain("Craque da copa");
+
+        var awards = Decode(await client.GetStringAsync(Root + "/premiacoes"));
+        awards.ShouldContain("<h3>Melhor goleiro do campeonato</h3>");
+        awards.ShouldContain("Goleiro premiado");
+        awards.ShouldContain("Outro goleiro premiado");
+    }
+
+    [Fact]
     public async Task Missing_awards_positions_and_goals_do_not_invent_final_winners()
     {
         await using var fixture = new PortalFixture();
@@ -127,7 +160,7 @@ public sealed class CupOverviewTests
         var html = Decode(await client.GetStringAsync(Root));
         Regex.Matches(html, ">Não definido</p>").Count.ShouldBe(3);
         Regex.Matches(html, "Sem gols registrados para esta colocação.").Count.ShouldBe(3);
-        html.ShouldContain("Prêmio ainda não confirmado.");
+        Regex.Matches(html, @"Prêmio ainda não confirmado\.").Count.ShouldBe(2);
         Regex.IsMatch(html, @"<dt>Gols por jogo</dt>\s*<dd>—</dd>").ShouldBeTrue();
         html.ShouldContain(">—</td>");
     }
@@ -152,7 +185,7 @@ public sealed class CupOverviewTests
         html.ShouldContain(">PTS</abbr>");
         html.ShouldContain(">—</td>");
         html.ShouldContain($"href=\"{Root}/primeira-fase\" class=\"active\" aria-current=\"page\"");
-        fixture.Api.Requests.Count.ShouldBe(2);
+        fixture.Api.Requests.Count(x => x != "/api/v1/raio-x/visibility").ShouldBe(2);
         html.ShouldNotContain("Resultado do campeonato");
     }
 

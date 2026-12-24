@@ -6,6 +6,24 @@ namespace Viw.Mvc.Tests;
 public sealed class RaioXTests
 {
     [Fact]
+    public async Task Visibility_controls_both_menus_and_direct_links_without_restarting_the_portal()
+    {
+        using var fixture = new PortalFixture();
+        using var client = fixture.CreateClient();
+        fixture.Api.HomePage = fixture.Api.HomePage with { RaioXEnabled = false };
+        foreach (var url in new[] { "/", "/campeonatos" })
+            (await client.GetStringAsync(url)).ShouldNotContain("href=\"/raio-x\"");
+        foreach (var url in new[] { "/raio-x", $"/raio-x/jogadores/{FixtureApi.PlayerId}", $"/raio-x/cadastros/{FixtureApi.PlayerId}" })
+        {
+            using var response = await client.GetAsync(url);
+            response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        }
+        fixture.Api.HomePage = fixture.Api.HomePage with { RaioXEnabled = true };
+        (await client.GetStringAsync("/campeonatos")).Split("href=\"/raio-x\"").Length.ShouldBe(3);
+        (await client.GetStringAsync("/raio-x")).ShouldContain("Maiores artilheiros");
+    }
+
+    [Fact]
     public async Task Gallery_links_ranked_players_and_unlinked_registrations_to_their_own_profiles()
     {
         using var fixture = new PortalFixture();

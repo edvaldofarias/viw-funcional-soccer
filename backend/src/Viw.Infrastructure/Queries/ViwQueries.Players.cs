@@ -24,6 +24,21 @@ public sealed partial class ViwQueries
     public async Task<PageResponse<PlayerResponse>> PlayersAsync(PlayerRequest request, CancellationToken ct)
     {
         var query = db.PlayerRecords.AsNoTracking().Where(player => db.PlayerIdentityLinkRecords.Any(link => link.PlayerId == player.Id && link.UnlinkedAt == null));
+        if (request.LegendsOnly)
+        {
+            var links = db.PlayerIdentityLinkRecords.Where(link => link.UnlinkedAt == null);
+            var veterans = from link in links
+                           join registration in db.PlayerRegistrationRecords on link.SourcePlayerId equals registration.SourcePlayerId
+                           group registration by link.PlayerId into career
+                           where career.Select(r => r.EditionId).Distinct().Count() >= PlayerRequest.LegendsMinimumCups
+                           select career.Key;
+            var photographed = from link in links
+                               join source in db.SourcePlayerRecords on link.SourcePlayerId equals source.Id
+                               where source.SourceImageAssetId != null
+                               select link.PlayerId;
+            query = query.Where(player => veterans.Contains(player.Id) &&
+                (player.OfficialImageId != null || photographed.Contains(player.Id)));
+        }
         if (request.EditionId is not null)
             query = query.Where(player => (from link in db.PlayerIdentityLinkRecords
                 join source in db.SourcePlayerRecords on link.SourcePlayerId equals source.Id

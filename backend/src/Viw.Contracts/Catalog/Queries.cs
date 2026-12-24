@@ -21,6 +21,10 @@ public sealed class EditionRequest : PageRequest
 /// <summary>Busca das identidades canônicas por nome, apelido e edição.</summary>
 public sealed class PlayerRequest : PageRequest
 {
+    /// <summary>Mínimo de edições distintas para as cartas da Home.</summary>
+    public const int LegendsMinimumCups = 4;
+    /// <summary>Restringe às identidades com foto cadastrada e inscrição em pelo menos quatro edições distintas.</summary>
+    public bool LegendsOnly { get; set; }
     /// <summary>Busca opcional de até 100 caracteres por nome oficial, nome original ou apelido, sem acentos e com sugestões aproximadas.</summary>
     [StringLength(100, MinimumLength = 1)] public string? Search { get; set; }
     /// <summary>GUID interno opcional da edição; não é o ID do Firebase.</summary>

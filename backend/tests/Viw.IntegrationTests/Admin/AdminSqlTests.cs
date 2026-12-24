@@ -5,12 +5,41 @@ using Viw.Contracts.Catalog;
 using SkiaSharp;
 using Viw.Domain.Competition;
 using Viw.Infrastructure.Admin;
+using Viw.Infrastructure.Queries;
 using Viw.IntegrationTests.Support;
 
 namespace Viw.IntegrationTests.Admin;
 
 public sealed class AdminSqlTests
 {
+    [SqlServerFact]
+    public async Task Raio_X_visibility_survives_home_publication_and_does_not_publish_the_home()
+    {
+        await using var database = await SqlServerTestDatabase.CreateAsync();
+        var db = database.Context;
+        var service = new AdminService(db);
+        var original = await service.HomeAsync(false, default);
+        var initial = await service.RaioXSettingsAsync(default);
+        initial.Enabled.ShouldBeTrue();
+        var hidden = await service.SaveRaioXSettingsAsync(initial with { Enabled = false }, "admin", default);
+        db.ChangeTracker.Clear();
+        (await service.HomeAsync(true, default)).Version.ShouldBe(Guid.Empty);
+        (await service.RaioXSettingsAsync(default)).ShouldBe(hidden);
+        var published = await service.SaveHomeAsync(original with { Instagram = "teste" }, "admin", default);
+        published.RaioXEnabled.ShouldBeFalse();
+        var conflict = await Should.ThrowAsync<AdminRuleException>(() =>
+            service.SaveRaioXSettingsAsync(hidden with { Enabled = true }, "admin", default));
+        conflict.Status.ShouldBe(409);
+        var current = await service.RaioXSettingsAsync(default);
+        await service.SaveRaioXSettingsAsync(current with { Enabled = true }, "admin", default);
+        db.ChangeTracker.Clear();
+        var home = await service.HomeAsync(true, default);
+        home.RaioXEnabled.ShouldBeTrue();
+        home.Instagram.ShouldBe("teste");
+        home.Version.ShouldBe(published.Version);
+        (await db.AuditEntryRecords.CountAsync(x => x.Reason.Contains("RAIO-X"))).ShouldBe(2);
+    }
+
     [SqlServerFact]
     public async Task Selection_edits_existing_draft_and_publishes_one_photo_for_multiple_goalkeepers()
     {
@@ -337,5 +366,49 @@ public sealed class AdminSqlTests
         var saved=await service.SaveAwardAsync(null,command,"editor",default);command.Version=saved.Version;command.Status="Revoked";var revoked=await service.SaveAwardAsync(saved.Id,command,"editor",default);
         // Assert
         revoked.Status.ShouldBe("Revoked");(await db.AuditEntryRecords.CountAsync()).ShouldBe(2);(await db.AwardGrantRecords.CountAsync()).ShouldBe(1);
+    }
+
+    [SqlServerFact]
+    public async Task Best_goalkeeper_is_an_edition_player_award_published_only_when_confirmed()
+    {
+        await using var database = await SqlServerTestDatabase.CreateAsync();
+        var db = database.Context;
+        var data = database.Data;
+        var service = new AdminService(db);
+        var queries = new ViwQueries(db);
+        var definitions = await service.DefinitionsAsync(default);
+        var definition = definitions.Where(x => x.Code == "official-best-goalkeeper").ShouldHaveSingleItem();
+        definition.Name.ShouldBe("Melhor goleiro do campeonato");
+        definition.Scope.ShouldBe("Championship");
+        definition.RecipientKind.ShouldBe("Player");
+        definitions.Count(x => x.Code == "official-ballon-dor").ShouldBe(1);
+        (await db.AwardGrantRecords.CountAsync()).ShouldBe(0);
+
+        db.Add(data.CreateIdentityLink());
+        await db.SaveChangesAsync();
+        var command = new AwardCommand
+        {
+            EditionId = data.Edition.Id,
+            DefinitionId = definition.Id,
+            SourcePlayerId = data.SourcePlayer.Id,
+            Status = "Draft"
+        };
+        var draft = await service.SaveAwardAsync(null, command, "editor", default);
+        (await queries.AwardsAsync(data.Edition.Slug, new PageRequest(), default))!.Items.ShouldBeEmpty();
+
+        command.Status = "Confirmed";
+        command.Version = draft.Version;
+        var confirmed = await service.SaveAwardAsync(draft.Id, command, "editor", default);
+        var award = (await queries.AwardsAsync(data.Edition.Slug, new PageRequest(), default))!.Items.ShouldHaveSingleItem();
+        award.Id.ShouldBe(confirmed.Id);
+        award.Code.ShouldBe(definition.Code);
+        award.SourcePlayerId.ShouldBe(data.SourcePlayer.Id);
+        award.Automatic.ShouldBeFalse();
+        (await queries.PlayerAsync(data.Player.Slug, default))!.Awards!.ShouldHaveSingleItem().Award.Code.ShouldBe(definition.Code);
+
+        command.Status = "Revoked";
+        command.Version = confirmed.Version;
+        await service.SaveAwardAsync(confirmed.Id, command, "editor", default);
+        (await queries.AwardsAsync(data.Edition.Slug, new PageRequest(), default))!.Items.ShouldBeEmpty();
     }
 }

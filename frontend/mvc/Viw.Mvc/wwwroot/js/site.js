@@ -70,6 +70,15 @@ document.querySelectorAll("[data-share-url]").forEach(button => {
 });
 
 function showMissingPhoto(image) {
+  const card = image.closest(".legend-card");
+  if (card) {
+    card.remove();
+    if (!document.querySelector(".legend-card")) {
+      document.querySelector(".legend-album")?.remove();
+      document.querySelector(".legend-down")?.setAttribute("href", "#acervo");
+    }
+    return;
+  }
   image.referrerPolicy = 'no-referrer';
   image.src = image.dataset.mediaPlaceholder;
   image.alt = 'Foto não disponível.';
@@ -81,7 +90,10 @@ function prepareImages(root) {
         image.classList.add("is-loading");
         const finish = () => image.classList.remove("is-loading");
         const failed = () => {
-            if (image.hasAttribute("data-media-placeholder")) showMissingPhoto(image);
+            if (image.dataset.mediaOriginal) {
+                image.src = image.dataset.mediaOriginal;
+                delete image.dataset.mediaOriginal;
+            } else if (image.hasAttribute("data-media-placeholder")) showMissingPhoto(image);
             else finish();
         };
         image.addEventListener("load", finish, { once: true });

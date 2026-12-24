@@ -564,9 +564,43 @@ public sealed class PortalTests
         html.ShouldContain("rodada=" + FixtureApi.RoundId);
         html.ShouldContain("href=\"#premios-individuais\"");
         html.ShouldContain("<h3>Seleção da rodada</h3>");
+        html.ShouldNotContain("wiki-award-trophy");
         html.ShouldNotContain("<h3>Artilheiro do campeonato</h3>");
         html.ShouldNotContain("Nenhum prêmio confirmado nesta categoria.");
         html.ShouldNotContain("Mais gols entre as participações desta");
+    }
+
+    [Fact]
+    public async Task Wiki_highlights_confirmed_best_player_and_best_goalkeeper_awards()
+    {
+        await using var fixture = new PortalFixture();
+        var bestPlayerEdition = new EditionResponse(Guid.NewGuid(), Guid.Empty, "liga-2024",
+            "La Liga", 2024, 1, "Archived", "America/Sao_Paulo", null, null);
+        var bestGoalkeeperEdition = new EditionResponse(Guid.NewGuid(), Guid.Empty, "copa-2025",
+            "Copa de 2025", 2025, 2, "Archived", "America/Sao_Paulo", null, null);
+        AwardResponse Award(string code, string name) => new(Guid.NewGuid(), code, name, "Championship",
+            null, null, FixtureApi.PlayerId, "Léo Reis", null, null, null, DateTimeOffset.UtcNow);
+        fixture.Api.PlayerAwards =
+        [
+            new(bestGoalkeeperEdition, Award("official-best-goalkeeper", "Melhor goleiro do campeonato"), null, null),
+            new(bestPlayerEdition, Award("official-ballon-dor", "Ballon d’Or do campeonato"), null, null)
+        ];
+        using var client = fixture.CreateClient();
+
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync("/wiki/jogadores/leo-reis"));
+        var awards = Regex.Match(html, """<div class="wiki-awards">[\s\S]*?</div>""").Value;
+        var featured = Regex.Matches(awards, """<article class="wiki-award-featured">[\s\S]*?</article>""");
+
+        featured.Count.ShouldBe(2);
+        featured[0].Value.ShouldContain("src=\"/images/bola-de-ouro.");
+        featured[0].Value.ShouldContain("alt=\"Bola de Ouro\"");
+        featured[0].Value.ShouldContain("Melhor jogador do campeonato (Ballon d’Or)");
+        featured[0].Value.ShouldContain("La Liga · 2024/1");
+        featured[1].Value.ShouldContain("Melhor goleiro do campeonato");
+        featured[1].Value.ShouldContain("src=\"/images/luva-de-ouro.");
+        featured[1].Value.ShouldContain("alt=\"Luva de Ouro\"");
+        featured[1].Value.ShouldContain("Copa de 2025 · 2025/2");
+        Regex.Matches(awards, "Prêmio conquistado").Count.ShouldBe(2);
     }
 
     [Fact]
@@ -1111,7 +1145,7 @@ public sealed class PortalTests
         html.ShouldContain("/primeira-fase");
     }
     [Fact]
-    public async Task Confirmed_ballon_dor_displays_official_recipient()
+    public async Task Confirmed_ballon_dor_and_missing_best_goalkeeper_are_shown_separately()
     {
         // Arrange
         await using var fixture=new PortalFixture();fixture.Api.Archived=true;
@@ -1119,7 +1153,10 @@ public sealed class PortalTests
         // Act
         var html=WebUtility.HtmlDecode(await client.GetStringAsync("/campeonatos/"+FixtureApi.Slug));
         // Assert
-        html.ShouldContain("Léo Reis");html.ShouldNotContain("Prêmio ainda não confirmado.");
+        html.ShouldContain("Léo Reis");
+        html.ShouldContain("<h3>Melhor jogador da copa</h3>");
+        html.ShouldContain("<h3>Melhor goleiro do campeonato</h3>");
+        html.ShouldContain("<p class=\"muted\">Prêmio ainda não confirmado.</p>");
     }
     [Fact]
     public async Task Wiki_profile_has_career_statistics_gallery_and_methodology()

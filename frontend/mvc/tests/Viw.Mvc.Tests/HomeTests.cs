@@ -7,6 +7,108 @@ namespace Viw.Mvc.Tests;
 public sealed class HomeTests
 {
     [Fact]
+    public async Task Legends_uses_wiki_totals_and_preserves_the_institutional_home()
+    {
+        await using var fixture = new PortalFixture { InstagramToken = "test-token" };
+        fixture.Api.HomePage = HomeContent.Default with { LegendsHome = true };
+        var player = new PlayerResponse(Guid.NewGuid(), "leo-reis", "Leo Reis", Guid.NewGuid());
+        fixture.Api.PlayerList = [player];
+        fixture.Api.PlayerPodiumRows = [new(player, new(2, 1, 0), [])];
+        fixture.Api.PlayerDetails = new()
+        {
+            [player.Slug] = new(player, new(7, 3, 1, 17, 0, 0), Results: new(15, 10, 3, 2),
+                CupsPlayed: 4, Podium: new(2, 1, 0))
+        };
+        using var client = fixture.CreateClient();
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync("/"));
+        html.ShouldContain("action=\"/wiki/jogadores\"");
+        html.ShouldContain("href=\"/wiki/jogadores/leo-reis\"");
+        fixture.Api.Requests.ShouldContain(r => r.Contains("legendsOnly=true"));
+        html.ShouldContain("Jogos</dt><dd>15");
+        html.ShouldContain("Gols</dt><dd>7");
+        html.ShouldContain("Cartões</dt><dd>4");
+        html.ShouldContain("Títulos</dt><dd>2");
+        html.ShouldContain("data-medal=\"gold\"");
+        html.ShouldContain("wa.me/message/");
+        html.ShouldNotContain("institution-hero");
+        fixture.Instagram.Requests.ShouldBeEmpty();
+        fixture.Api.HomePage = HomeContent.Default;
+        (await client.GetStringAsync("/")).ShouldContain("institution-hero");
+    }
+
+    [Fact]
+    public async Task Legends_draws_one_player_per_best_finish_in_podium_order()
+    {
+        await using var fixture = new PortalFixture();
+        PlayerResponse Player(string slug) => new(Guid.NewGuid(), slug, slug, Guid.NewGuid());
+        var gold = Player("campeao");
+        var another = Player("outro-campeao");
+        var silver = Player("vice");
+        var bronze = Player("terceiro");
+        var standard = Player("sem-podio");
+        fixture.Api.PlayerList = [standard, bronze, gold, silver, another];
+        fixture.Api.PlayerPodiumRows = [
+            new(gold, new(1, 2, 1), []), new(another, new(2, 0, 0), []),
+            new(silver, new(0, 1, 3), []), new(bronze, new(0, 0, 1), [])
+        ];
+        fixture.Api.PlayerDetails = new()
+        {
+            [gold.Slug] = new(gold, fixture.Api.PlayerStats, CupsPlayed: 4, Podium: new(1, 2, 1)),
+            [another.Slug] = new(another, fixture.Api.PlayerStats, CupsPlayed: 4, Podium: new(2, 0, 0)),
+            [silver.Slug] = new(silver, fixture.Api.PlayerStats, CupsPlayed: 4, Podium: new(0, 1, 3)),
+            [bronze.Slug] = new(bronze, fixture.Api.PlayerStats, CupsPlayed: 4, Podium: new(0, 0, 1)),
+            [standard.Slug] = new(standard, fixture.Api.PlayerStats, CupsPlayed: 4, Podium: new(0, 0, 0))
+        };
+        using var client = fixture.CreateClient();
+        var html = await client.GetStringAsync("/?previa=lendas");
+        Regex.Matches(html, "data-medal=\"([a-z]+)\"").Select(m => m.Groups[1].Value)
+            .ShouldBe(new[] { "gold", "silver", "bronze", "standard" });
+        html.ShouldContain("data-medal=\"silver\" href=\"/wiki/jogadores/vice\"");
+        html.ShouldContain("data-medal=\"bronze\" href=\"/wiki/jogadores/terceiro\"");
+        html.ShouldContain("data-medal=\"standard\" href=\"/wiki/jogadores/sem-podio\"");
+    }
+
+    [Fact]
+    public async Task Legends_omits_missing_photos_and_short_careers_and_shows_goals_against()
+    {
+        await using var fixture = new PortalFixture();
+        var keeper = new PlayerResponse(Guid.NewGuid(), "goleiro", "Goleiro", Guid.NewGuid());
+        var rookie = new PlayerResponse(Guid.NewGuid(), "novato", "Novato", Guid.NewGuid());
+        var missing = new PlayerResponse(Guid.NewGuid(), "sem-foto", "Sem foto", null);
+        fixture.Api.PlayerList = [keeper, rookie, missing];
+        fixture.Api.PlayerDetails = new()
+        {
+            [keeper.Slug] = new(keeper, new(2, 0, 0, 5, 0, 0), CupsPlayed: 4, Goalkeeping: new([], 5, 5, 0, 12, 2)),
+            [rookie.Slug] = new(rookie, fixture.Api.PlayerStats, CupsPlayed: 3),
+            [missing.Slug] = new(missing, fixture.Api.PlayerStats, CupsPlayed: 5)
+        };
+        using var client = fixture.CreateClient();
+        var html = await client.GetStringAsync("/?previa=lendas");
+        html.ShouldContain("Gols tomados</dt><dd>12");
+        html.ShouldNotContain("<dt>Gols</dt>");
+        html.ShouldNotContain("/wiki/jogadores/novato");
+        html.ShouldNotContain("/wiki/jogadores/sem-foto");
+        html.ShouldContain("Ver todos os jogadores (3)");
+    }
+
+    [Fact]
+    public async Task Legends_preview_without_players_or_contacts_keeps_the_archive_accessible()
+    {
+        await using var fixture = new PortalFixture();
+        fixture.Api.PlayerList = [];
+        fixture.Api.HomePage = HomeContent.Default with
+        {
+            Sections = HomeContent.Default.Sections.Select(s => s with { Enabled = false }).ToArray()
+        };
+        using var client = fixture.CreateClient();
+        var html = await client.GetStringAsync("/?previa=lendas");
+        html.ShouldNotContain("wa.me");
+        html.ShouldNotContain("instagram.com/");
+        html.ShouldNotContain("legend-card");
+        html.ShouldContain("href=\"#acervo\"");
+    }
+
+    [Fact]
     public async Task Unavailable_publication_does_not_restore_hidden_contacts()
     {
         await using var fixture = new PortalFixture();

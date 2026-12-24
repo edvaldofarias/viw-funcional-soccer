@@ -13,6 +13,15 @@
       <p class="error mt-2 mb-0" role="alert">{{error()}}</p>
       <p class="success mt-2 mb-0" role="status">{{notice()}}</p>
     </div>
+    <div class="panel p-3">
+      <label>Modelo da página inicial
+        <select class="form-select" [(ngModel)]="page.legendsHome">
+          <option [ngValue]="false">Institucional · Treinos e unidades</option>
+          <option [ngValue]="true">Lendas da VIW · Jogadores e história</option>
+        </select>
+      </label>
+      <small>A troca mantém o conteúdo institucional. Lendas usa os dados da Wiki e os contatos das seções Instagram e WhatsApp. Clique em Salvar Home para publicar.</small>
+    </div>
     @for (section of page.sections; track section.key) {
       <details class="panel">
         <summary>

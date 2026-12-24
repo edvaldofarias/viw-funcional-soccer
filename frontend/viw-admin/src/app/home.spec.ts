@@ -11,7 +11,7 @@ describe('Publicação da Home', () => {
 
   async function setup(role = 'Administrator', empty = false) {
     const page: HomeContent = {
-      version: 'v1', enabled: true, instagram: 'viw', phone: '', message: '', units: [], teachers: empty ? [] : [{...teacher}],
+      version: 'v1', enabled: true, legendsHome: false, instagram: 'viw', phone: '', message: '', units: [], teachers: empty ? [] : [{...teacher}],
       sections: [
         {...text, key: 'coaches', cards: []},
         {...text, key: 'training', cards: ['A','B'].map(title => ({...text, title, url: ''}))}
@@ -34,6 +34,16 @@ describe('Publicação da Home', () => {
   }
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('publica Lendas sem substituir as seções institucionais', async () => {
+    const { api, home, root, page } = await setup();
+    const sections = structuredClone(page.sections);
+    const select = root.querySelector<HTMLSelectElement>('select.form-select')!;
+    select.selectedIndex = 1;
+    select.dispatchEvent(new Event('change'));
+    await home.save();
+    expect(api.change).toHaveBeenCalledWith('PUT', 'admin/home', expect.objectContaining({legendsHome: true, sections}));
+  });
 
   it('cadastra o primeiro técnico na Home e seleciona sem publicar os outros campos', async () => {
     const { api, home, page, root } = await setup('Administrator', true);
@@ -75,7 +85,7 @@ describe('Publicação da Home', () => {
     const { api, home, page, root, fixture } = await setup();
     Array.from(root.querySelectorAll('button')).find(b => b.textContent.includes('Adicionar professor'))!.click();
     fixture.detectChanges();
-    expect(root.querySelectorAll('select')[1].options[1].disabled).toBe(true);
+    expect(root.querySelectorAll<HTMLSelectElement>('details select')[1].options[1].disabled).toBe(true);
     home.selectCoach(page.teachers[1], '1');
     await home.save();
     expect(api.change).not.toHaveBeenCalled();

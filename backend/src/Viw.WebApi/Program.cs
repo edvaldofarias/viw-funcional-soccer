@@ -9,6 +9,11 @@ using Viw.WebApi.Errors;
 using Viw.WebApi.Security;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddMemoryCache();
+builder.Services.AddResponseCompression(options => {
+    options.EnableForHttps = true;
+    options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
+});
 var connectionString = builder.Configuration.GetConnectionString("ViwDatabase");
 if (!string.IsNullOrWhiteSpace(connectionString))
 {
@@ -66,6 +71,8 @@ builder.Services.AddSingleton<Viw.Infrastructure.Imports.MediaReader>();
 var app = builder.Build();
 if (args.Contains("--bootstrap-admin")) { await app.BootstrapAdminAsync(); return; }
 app.UseForwardedHeaders();
+app.UseWhen(ctx => HttpMethods.IsGet(ctx.Request.Method) && !ctx.Request.Path.StartsWithSegments("/api/admin")
+    && !ctx.Request.Path.StartsWithSegments("/api/v1/imports"), branch => branch.UseResponseCompression());
 app.UseExceptionHandler();
 app.UseStatusCodePages(async status => await status.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>()
     .WriteAsync(new ProblemDetailsContext { HttpContext = status.HttpContext }));

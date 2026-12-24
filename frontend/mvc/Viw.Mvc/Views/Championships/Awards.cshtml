@@ -13,8 +13,9 @@
         {
             "selection-championship" => 0,
             "official-ballon-dor" or "ballon-dor" => 1,
-            "official-top-scorer" or "top-scorer" => 2,
-            _ => 3
+            "official-best-goalkeeper" => 2,
+            "official-top-scorer" or "top-scorer" => 3,
+            _ => 4
         }).GroupBy(x => PortalFormat.AwardCategory(x.Code, x.Name));
         @foreach (var category in categories)
         {

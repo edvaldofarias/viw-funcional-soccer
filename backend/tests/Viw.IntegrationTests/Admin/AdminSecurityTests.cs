@@ -35,6 +35,7 @@ public sealed class AdminSecurityTests
 
     [Theory]
     [InlineData("/api/admin/players")]
+    [InlineData("/api/admin/raio-x")]
     [InlineData("/api/admin/home")]
     [InlineData("/api/admin/sources")]
     [InlineData("/api/admin/award-definitions")]
@@ -57,6 +58,7 @@ public sealed class AdminSecurityTests
         response.Headers.CacheControl!.NoStore.ShouldBeTrue();
     }
     [Theory]
+    [InlineData("/api/admin/raio-x")]
     [InlineData("/api/admin/home")]
     [InlineData("/api/admin/users")]
     [InlineData("/api/admin/visits")]
@@ -70,6 +72,30 @@ public sealed class AdminSecurityTests
         // Assert
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
+    [Fact]
+    public async Task Raio_X_visibility_requires_csrf_and_disables_public_routes()
+    {
+        var service = new Mock<IAdminService>(MockBehavior.Strict);
+        var settings = new RaioXSettings(false, "");
+        service.Setup(x => x.SaveRaioXSettingsAsync(settings, "test-actor", It.IsAny<CancellationToken>())).ReturnsAsync(settings);
+        service.Setup(x => x.RaioXSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(settings);
+        using var factory = Factory(service, true).WithWebHostBuilder(web => web.ConfigureServices(s =>
+        {
+            s.RemoveAll<IViwQueries>();
+            s.AddSingleton(new Mock<IViwQueries>(MockBehavior.Strict).Object);
+        }));
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Role", "Administrator");
+        (await client.PutAsJsonAsync("/api/admin/raio-x", settings)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var csrf = await client.GetFromJsonAsync<CsrfResponse>("/api/admin/session/csrf");
+        client.DefaultRequestHeaders.Add("X-VIW-CSRF", csrf!.Token);
+        (await client.PutAsJsonAsync("/api/admin/raio-x", settings)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.GetFromJsonAsync<RaioXVisibility>("/api/v1/raio-x/visibility"))!.Enabled.ShouldBeFalse();
+        foreach (var suffix in new[] { "", $"/players/{Guid.NewGuid()}", $"/registrations/{Guid.NewGuid()}" })
+            (await client.GetAsync("/api/v1/raio-x" + suffix)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        service.VerifyAll();
+    }
+
     [Fact]
     public async Task Home_publication_requires_administrator_and_csrf()
     {

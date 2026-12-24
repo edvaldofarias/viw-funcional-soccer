@@ -75,7 +75,7 @@ public sealed class ChampionshipsController(ViwApiClient api, SeoService seo) : 
         var path = PortalRoutes.Cup(edition.Edition.Slug) + "/premiacoes";
         if (page > 1) return RedirectPermanent(path);
         var awards = await ViwApiClient.CollectAsync<AwardResponse>(p => api.AwardsAsync(slug, p, ct));
-        return Page("Awards", new AwardsPage(edition, awards), $"Premiações · {edition.Edition.Name}", $"Os reconhecimentos oficiais de {edition.Edition.Name}: artilharia, Ballon d’Or, craques e seleções quando confirmados.", path, awards.Count == 0);
+        return Page("Awards", new AwardsPage(edition, awards), $"Premiações · {edition.Edition.Name}", $"Os reconhecimentos oficiais de {edition.Edition.Name}: artilharia, Ballon d’Or, melhor goleiro, craques e seleções quando confirmados.", path, awards.Count == 0);
     }
 
     [HttpGet("/campeonatos/{slug}/equipes/{id:guid}/jogadores/{sourcePlayerId:guid}")]

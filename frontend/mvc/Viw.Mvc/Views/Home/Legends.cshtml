@@ -1,0 +1,100 @@
+@model HomePage
+@section Styles {
+    <link rel="stylesheet" href="~/css/legends.css" asp-append-version="true" />
+}
+<div class="legends">
+    <section class="legend-hero">
+        <div class="legend-orbit" aria-hidden="true">
+            <span>90′</span><span>★</span><span>+3</span><span>⚽</span>
+        </div>
+        <div class="shell">
+            <img src="~/images/viw-circular.png" asp-append-version="true" alt="" width="84" height="84" />
+            <p class="legend-label">Wiki VIW · Memória do futebol</p>
+            <h1>Você já virou uma<br /><em>lenda da VIW?</em></h1>
+            <p>Do primeiro gol à volta olímpica. Encontre sua história, seus cartões e suas glórias.</p>
+            <form action="/wiki/jogadores" method="get" role="search">
+                <input type="search" name="busca" aria-label="Nome ou apelido do jogador" placeholder="Seu nome ou apelido" maxlength="100" />
+                <button type="submit">Buscar ↗</button>
+            </form>
+            <a href="/wiki/jogadores">Ver todos os jogadores (@Model.PlayerCount)</a>
+            <a class="legend-down" href="@(Model.Legends.Length > 0 ? "#album" : "#acervo")">Explorar o acervo ↓</a>
+        </div>
+    </section>
+    <div class="legend-strip" aria-hidden="true">★ VIW &nbsp; / &nbsp; JOGOS &nbsp; / &nbsp; GOLS &nbsp; / &nbsp; CARTÕES &nbsp; / &nbsp; TÍTULOS &nbsp; / &nbsp; VIW ★</div>
+    @if (Model.Legends.Length > 0) {
+        <section class="shell legend-album" id="album">
+            <div class="reveal">
+                <p class="legend-label">01 / Álbum da VIW</p>
+                <h2>Quem fez história?</h2>
+                <p>Uma seleção aleatória do acervo. Abra uma carta para ver a trajetória completa.</p>
+            </div>
+            <div class="legend-deck">
+                @foreach (var entry in Model.Legends) {
+                    var player = entry.Player;
+                    var stats = entry.Statistics;
+                    var (medal, placement) = HomePage.BestFinish(entry.Podium) switch
+                    {
+                        1 => ("gold", "Campeão"),
+                        2 => ("silver", "Vice-campeão"),
+                        3 => ("bronze", "Terceiro lugar"),
+                        _ => ("standard", "")
+                    };
+                    <a class="legend-card reveal" data-medal="@medal" href="@PortalRoutes.Player(player.Slug)">
+                        <span class="legend-label">★ <img src="~/images/viw-circular.png" asp-append-version="true" alt="VIW" width="44" height="44" /> ★</span>
+                        <viw-avatar kind="players" entity-id="@player.Id" name="@player.Name" class="legend-portrait"></viw-avatar>
+                        <h3>@player.Name</h3>
+                        @if (placement.Length > 0) {
+                            <span class="sr-only">Melhor colocação: @placement</span>
+                        }
+                        <dl>
+                            <div><dt>Jogos</dt><dd>@(entry.Results?.Played.ToString() ?? "—")</dd></div>
+                            @if (entry.Goalkeeping is { } keeper) {
+                                <div><dt>Gols tomados</dt><dd>@keeper.GoalsAgainst</dd></div>
+                            } else {
+                                <div><dt>Gols</dt><dd>@stats.Goals</dd></div>
+                            }
+                            <div><dt>Cartões</dt><dd>@(stats.YellowCards + stats.RedCards)</dd></div>
+                            <div><dt>Títulos</dt><dd>@(entry.Podium?.Titles.ToString() ?? "—")</dd></div>
+                        </dl>
+                        <strong>Ver história ↗</strong>
+                    </a>
+                }
+            </div>
+            <small>Jogos confirmados e cartões amarelos + vermelhos registrados. Os dados podem ser parciais.</small>
+        </section>
+    }
+    <section class="legend-archive" id="acervo">
+        <div class="shell">
+            <p class="legend-label reveal">02 / Arquivo da VIW</p>
+            <h2 class="reveal">Cada jogo tem<br />outra história.</h2>
+            <div class="legend-links">
+                <a class="reveal" href="/estatisticas/gols"><b>Gols ↗</b>Descubra quem mais balançou a rede e compare os gols por jogo.</a>
+                <a class="reveal" href="/estatisticas"><b>Estatísticas ↗</b>Explore cartões, defesas, duplas e sequências invictas.</a>
+                <a class="reveal" href="/campeonatos"><b>Campeonatos ↗</b>Volte a cada edição e reveja equipes, placares e classificações.</a>
+                @if (Model.LatestCup is { } cup) {
+                    <a class="reveal" href="@(PortalRoutes.Cup(cup.Slug))/premiacoes">
+                        <img src="~/images/bola-de-ouro.png" alt="" loading="lazy" width="90" height="90" />
+                        <b>Premiações ↗</b>Conheça os destaques de @cup.Name · @cup.Year.
+                    </a>
+                }
+                <a class="reveal" href="/estatisticas/mais-campeoes"><b>Mais campeões ↗</b>Veja quem levantou mais taças na VIW.</a>
+                <a class="reveal" href="/versus"><b>Versus ↗</b>Coloque duas trajetórias lado a lado.</a>
+            </div>
+        </div>
+    </section>
+    @if (Model["social"].Enabled || Model["whatsapp"].Enabled) {
+        <section class="shell legend-join reveal">
+            <p class="legend-label">03 / Próxima convocação</p>
+            <h2>Agora é a sua vez.</h2>
+            <p>Quer disputar os próximos campeonatos? Entre em contato com a VIW.</p>
+            <div class="button-row">
+                @if (Model["whatsapp"].Enabled) {
+                    <a class="button button-lime" href="@Model.Contact" target="_blank" rel="noopener noreferrer">Falar no WhatsApp ↗</a>
+                }
+                @if (Model["social"].Enabled) {
+                    <a class="button" href="@Model.Profile" target="_blank" rel="noopener noreferrer">Instagram · @@@Model.Content.Instagram ↗</a>
+                }
+            </div>
+        </section>
+    }
+</div>

@@ -1,5 +1,9 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 namespace Viw.Contracts.Admin;
+
+/// <summary>Visibilidade do RAIO-X e versão da publicação para controle de concorrência.</summary>
+public sealed record RaioXSettings([property: JsonRequired] bool Enabled, [property: JsonRequired] string Version);
 
 /// <summary>Resultado paginado de uma consulta administrativa.</summary>
 public sealed record AdminPage<T>(IReadOnlyList<T> Items, int Page, int TotalCount);

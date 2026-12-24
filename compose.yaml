@@ -35,6 +35,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ViwApi__BaseUrl: http://webapi:8080/
+      Media__Driver: ${Media__Driver:-Local}
       Visits__Key: ${VIW_VISITS_KEY:-}
       Google__ClientId: ${VIW_GOOGLE_CLIENT_ID:-}
       Google__ClientSecret: ${VIW_GOOGLE_CLIENT_SECRET:-}

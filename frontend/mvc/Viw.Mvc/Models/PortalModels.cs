@@ -9,6 +9,16 @@ public sealed record SeoMetadata(string Title, string Description, string Canoni
 public sealed record PortalError(int Status, string Title, string Message);
 public sealed record HomePage(HomeContent Content, InstagramFeed Feed)
 {
+    public PlayerDetailResponse[] Legends { get; init; } = [];
+    public static int BestFinish(PlayerPodiumResponse? podium) => podium switch
+    {
+        { Titles: > 0 } => 1,
+        { RunnersUp: > 0 } => 2,
+        { ThirdPlaces: > 0 } => 3,
+        _ => int.MaxValue
+    };
+    public EditionResponse? LatestCup { get; init; }
+    public int PlayerCount { get; init; }
     public HomeSection this[string key] => Content.Sections.First(section => section.Key == key);
     public string Profile => $"https://www.instagram.com/{Uri.EscapeDataString(Content.Instagram)}/";
     public string Contact => string.IsNullOrWhiteSpace(Content.Phone)

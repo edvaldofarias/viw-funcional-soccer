@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Viw.Application.Admin;
+using Viw.Contracts.Admin;
 using Viw.Contracts.Catalog;
 
 namespace Viw.WebApi.Admin;
@@ -10,6 +11,15 @@ namespace Viw.WebApi.Admin;
 [ApiController, Route("api/admin/home"), Authorize(Policy = AdminSetup.OwnerPolicy), AutoValidateAntiforgeryToken]
 public sealed class AdminHomeController(IAdminService service) : ControllerBase
 {
+    /// <summary>Consulta a disponibilidade e a versão do RAIO-X.</summary>
+    [HttpGet("~/api/admin/raio-x")]
+    public Task<RaioXSettings> RaioX(CancellationToken ct) => service.RaioXSettingsAsync(ct);
+
+    /// <summary>Altera apenas a exibição do RAIO-X.</summary>
+    [HttpPut("~/api/admin/raio-x")]
+    public Task<RaioXSettings> SaveRaioX(RaioXSettings settings, CancellationToken ct) =>
+        service.SaveRaioXSettingsAsync(settings, User.FindFirstValue(ClaimTypes.NameIdentifier)!, ct);
+
     /// <summary>Obtém a edição completa, incluindo seções desativadas.</summary>
     [HttpGet]
     public Task<HomeContent> Get(CancellationToken ct) => service.HomeAsync(false, ct);

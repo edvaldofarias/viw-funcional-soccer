@@ -1,12 +1,13 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Viw.Contracts.Catalog;
 using Viw.Mvc.Models;
 using Viw.Mvc.Services;
 
 namespace Viw.Mvc.Filters;
 
-public sealed class PortalResponseFilter(SeoService seo, ILogger<PortalResponseFilter> logger) : IAsyncActionFilter, IExceptionFilter
+public sealed class PortalResponseFilter(SeoService seo, ViwApiClient api, ILogger<PortalResponseFilter> logger) : IAsyncActionFilter, IExceptionFilter
 {
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
@@ -15,7 +16,24 @@ public sealed class PortalResponseFilter(SeoService seo, ILogger<PortalResponseF
             context.Result = Error(context.Controller as Controller, context.HttpContext, 400, "Vamos conferir esses filtros?", "Um dos filtros não é válido. Confira os valores e tente novamente.");
             return;
         }
-        await next();
+        var executed = await next();
+        if (executed.Result is not ViewResult view || view.Model is PortalError) return;
+        var ct = context.HttpContext.RequestAborted;
+        try
+        {
+            view.ViewData["RaioXEnabled"] = view.Model switch
+            {
+                HomePage home => home.Content.RaioXEnabled,
+                RaioXRankingResponse or RaioXProfileResponse => true,
+                _ => ViwApiClient.Required(await api.RaioXVisibilityAsync(ct)).Enabled
+            };
+        }
+        catch (Exception error) when (error is HttpRequestException or JsonException or InvalidDataException ||
+            error is OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(error, "Visibilidade do RAIO-X indisponível; link omitido. Rastreio {TraceId}.",
+                context.HttpContext.TraceIdentifier);
+        }
     }
     public void OnException(ExceptionContext context)
     {

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using SkiaSharp;
 using Viw.Application.Admin;
+using Viw.Contracts.Admin;
 using Viw.Contracts.Catalog;
 using Viw.Infrastructure.Persistence;
 
@@ -27,6 +28,29 @@ public sealed partial class AdminService
 
     private static bool Visible(HomeContent home, string key) =>
         home.Enabled && home.Sections.Any(x => x.Key == key && x.Enabled);
+
+    private static RaioXSettings Settings(HomePublication? row) =>
+        new(ReadHome(row).RaioXEnabled, row is null ? "" : Version(row));
+
+    public async Task<RaioXSettings> RaioXSettingsAsync(CancellationToken ct) =>
+        Settings(await db.Set<HomePublication>().AsNoTracking().SingleOrDefaultAsync(ct));
+
+    public async Task<RaioXSettings> SaveRaioXSettingsAsync(RaioXSettings settings, string actor, CancellationToken ct)
+    {
+        var row = await db.Set<HomePublication>().SingleOrDefaultAsync(ct);
+        var before = Settings(row);
+        if (before.Version != settings.Version)
+            throw new AdminRuleException("A publicação foi alterada. Recarregue antes de salvar.", 409);
+        if (before.Enabled == settings.Enabled) return before;
+
+        var content = ReadHome(row) with { RaioXEnabled = settings.Enabled };
+        row ??= db.Add(new HomePublication()).Entity;
+        row.ContentJson = JsonSerializer.Serialize(content);
+        Audit(row, new RaioXVisibility(before.Enabled), actor, "Alteração da exibição do RAIO-X",
+            new RaioXVisibility(settings.Enabled));
+        await db.SaveChangesAsync(ct);
+        return new(settings.Enabled, Version(row));
+    }
 
     public async Task<HomeContent> HomeAsync(bool publishedOnly, CancellationToken ct)
     {
@@ -86,6 +110,7 @@ public sealed partial class AdminService
 
         var saved = content with
         {
+            RaioXEnabled = before.RaioXEnabled,
             Version = Guid.NewGuid(),
             Units = content.Units.Select(x => x with { PhotoId = Photo(x.PhotoId, x.Photo, false), Photo = null }).ToArray(),
             Teachers = content.Teachers.Select(x => x with

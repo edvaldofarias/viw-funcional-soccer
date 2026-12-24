@@ -8,6 +8,16 @@ namespace Viw.Mvc.Services;
 public sealed class ViwApiClient(HttpClient http)
 {
     private const int CardPageSize = 24;
+    public async Task<string?[]> MediaLinksAsync(MediaReference[] items, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync("api/media/links", items, ct);
+        response.EnsureSuccessStatusCode();
+        var links = await response.Content.ReadFromJsonAsync<string?[]>(ct);
+        if (links?.Length != items.Length || links.Any(link => link != null &&
+            (!Uri.TryCreate(link, UriKind.Absolute, out var uri) || uri.Scheme != "https")))
+            throw new InvalidDataException("Resposta inválida de links de mídia.");
+        return links;
+    }
     public Task<HomeContent?> HomeAsync(CancellationToken ct) => ReadAsync<HomeContent>("api/v1/home", ct);
     public async Task<byte[]?> HomePhotoAsync(Guid id, CancellationToken ct)
     {
@@ -54,12 +64,16 @@ public sealed class ViwApiClient(HttpClient http)
     public Task<PageResponse<AwardResponse>?> AwardsAsync(string slug, int page, CancellationToken ct) => PageAsync<AwardResponse>(PathFor(slug) + "/awards", page, ct);
     public Task<PageResponse<PlayerResponse>?> PlayersAsync(int page, string? search, Guid? edition, CancellationToken ct, int size = CardPageSize) =>
         PageAsync<PlayerResponse>("api/v1/players", page, ct, new() { ["search"] = search, ["editionId"] = edition?.ToString("D") }, size);
+    public Task<PageResponse<PlayerResponse>?> LegendsAsync(int page, CancellationToken ct) =>
+        PageAsync<PlayerResponse>("api/v1/players", page, ct, new() { ["legendsOnly"] = "true" }, 100);
     public Task<PlayerResponse?> PlayerByIdAsync(Guid id, CancellationToken ct) => ReadAsync<PlayerResponse>($"api/v1/players/by-id/{id:D}", ct);
     public Task<PlayerDetailResponse?> PlayerAsync(string slug, CancellationToken ct) => ReadAsync<PlayerDetailResponse>("api/v1/players/" + Uri.EscapeDataString(slug), ct);
     public Task<PlayerConnectionsResponse?> PlayerConnectionsAsync(string slug, CancellationToken ct) =>
         ReadAsync<PlayerConnectionsResponse>("api/v1/players/" + Uri.EscapeDataString(slug) + "/connections", ct);
     public Task<DreamTeamResponse?> DreamTeamAsync(CancellationToken ct) =>
         ReadAsync<DreamTeamResponse>("api/v1/players/rankings/dream-team", ct);
+    public Task<RaioXVisibility?> RaioXVisibilityAsync(CancellationToken ct) =>
+        ReadAsync<RaioXVisibility>("api/v1/raio-x/visibility", ct);
     public Task<RaioXRankingResponse?> RaioXRankingAsync(CancellationToken ct) =>
         ReadAsync<RaioXRankingResponse>("api/v1/raio-x", ct);
     public Task<RaioXProfileResponse?> RaioXProfileAsync(Guid id, bool sourceRegistration, CancellationToken ct) =>

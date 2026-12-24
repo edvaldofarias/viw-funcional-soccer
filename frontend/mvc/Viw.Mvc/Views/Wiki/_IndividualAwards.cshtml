@@ -1,14 +1,27 @@
 @model IReadOnlyList<PlayerAwardResponse>
 @{
     var awards = Model.GroupBy(x => PortalFormat.AwardCategory(x.Award.Code, x.Award.Name)).ToDictionary(x => x.Key, x => x.ToArray());
-    var categories = new[] { "Artilheiro do campeonato", "Craque do campeonato (Ballon d’Or)", "Seleção do campeonato", "Seleção da rodada", "Craque da partida" }
+    var categories = new[] { "Craque do campeonato (Ballon d’Or)", "Melhor goleiro do campeonato", "Artilheiro do campeonato", "Seleção do campeonato", "Seleção da rodada", "Craque da partida" }
         .Concat(awards.Keys).Distinct().Where(awards.ContainsKey).ToArray();
 }
-<p>Reconhecimentos de toda a carreira. Em edições encerradas, todos os líderes empatados em gols recebem o reconhecimento de artilheiro. Os demais prêmios dependem de confirmação oficial.</p>
+<p>Os prêmios de melhor jogador e melhor goleiro do campeonato aparecem em destaque. Em edições encerradas, todos os líderes empatados em gols recebem o reconhecimento de artilheiro; os demais prêmios dependem de confirmação oficial.</p>
 <div class="wiki-awards">
 @foreach (var category in categories)
 {
-    <article><h3>@category</h3>
+    var trophy = category switch
+    {
+        "Craque do campeonato (Ballon d’Or)" => (Title: "Melhor jogador do campeonato (Ballon d’Or)", Image: "bola-de-ouro.png", Alt: "Bola de Ouro"),
+        "Melhor goleiro do campeonato" => (Title: category, Image: "luva-de-ouro.png", Alt: "Luva de Ouro"),
+        _ => (Title: category, Image: "", Alt: "")
+    };
+    <article class="@(trophy.Image.Length > 0 ? "wiki-award-featured" : null)">
+        @if (trophy.Image.Length > 0)
+        {
+            <img class="wiki-award-trophy" src="~/images/@trophy.Image" asp-append-version="true"
+                 width="112" height="112" loading="lazy" alt="@trophy.Alt" />
+            <p class="eyebrow wiki-award-kicker">Prêmio conquistado</p>
+        }
+        <h3>@trophy.Title</h3>
         <ul>@foreach (var grant in awards[category])
         {
             <li><a href="@PortalRoutes.Cup(grant.Edition.Slug)">@grant.Edition.Name · @grant.Edition.Year/@grant.Edition.Semester</a>

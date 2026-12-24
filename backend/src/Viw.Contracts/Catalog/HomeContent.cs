@@ -4,6 +4,12 @@ namespace Viw.Contracts.Catalog;
 public sealed record HomeContent(Guid Version, bool Enabled, string Instagram, string Phone, string Message,
     HomeSection[] Sections, HomeUnit[] Units, HomeTeacher[] Teachers)
 {
+    /// <summary>Exibe a Home de jogadores em vez da institucional.</summary>
+    public bool LegendsHome { get; init; }
+
+    /// <summary>Controla o RAIO-X independentemente da Home. Publicações antigas mantêm o recurso ativo.</summary>
+    public bool RaioXEnabled { get; init; } = true;
+
     /// <summary>Conteúdo anterior à primeira publicação pelo administrador.</summary>
     public static HomeContent Default => new(Guid.Empty, true, "viwfuncionalsoccer", "", "",
     [

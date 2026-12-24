@@ -10,6 +10,20 @@ namespace Viw.IntegrationTests.Api;
 
 public sealed class MediaSqlTests
 {
+    [Fact]
+    public void R2_signs_only_a_single_object_in_the_media_prefix_without_downloading_it()
+    {
+        using var reader = new MediaReader(Options.Create(new MediaOptions {
+            Driver = "R2", R2Endpoint = "https://storage.test", Bucket = "photos",
+            AccessKeyId = "fixture", SecretAccessKey = "fixture-only"
+        }));
+        var uri = new Uri(reader.Sign("photo.jpg"));
+        uri.GetLeftPart(UriPartial.Path).ShouldBe("https://storage.test/photos/media/photo.jpg");
+        uri.Query.ShouldContain("X-Amz-Signature=");
+        uri.Query.ShouldNotContain("fixture-only");
+        Should.Throw<ArgumentException>(() => reader.Sign("../photo.jpg"));
+    }
+
     [SqlServerFact]
     public async Task Image_prefers_own_storage_and_falls_back_to_recorded_firebase_url()
     {

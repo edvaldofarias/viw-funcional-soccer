@@ -74,23 +74,22 @@ jobs:
           dotnet publish frontend\mvc\Viw.Mvc -c Release -o "$env:RUNNER_TEMP\mvc" /p:UseAppHost=false
       - run: dotnet tool restore
         working-directory: backend
-      - name: Check Web Deploy and main
+      - name: Prepare FTPS and check main
         run: |
-          if (!(Test-Path "$env:ProgramFiles\IIS\Microsoft Web Deploy V3\msdeploy.exe")) {
-            choco install webdeploy --yes --no-progress
-            if ($LASTEXITCODE) { exit 1 }
-          }
+          nuget install FluentFTP -Version 54.2.0 -Framework net8.0 -Source https://api.nuget.org/v3/index.json -OutputDirectory "$env:RUNNER_TEMP\tools" -ExcludeVersion -NonInteractive
+          if ($LASTEXITCODE) { exit 1 }
           git fetch origin main
           if ($LASTEXITCODE -or (git rev-parse FETCH_HEAD) -ne $env:GITHUB_SHA) { throw 'main mudou. Publicação cancelada.' }
       - name: Validate sites, migrate SQL Server and deploy
         env:
           VIW_DOMAIN: ${{ vars.VIW_DOMAIN }}
-          API_SITE: ${{ vars.API_SITE }}
-          ADMIN_SITE: ${{ vars.ADMIN_SITE }}
-          MVC_SITE: ${{ vars.MVC_SITE }}
-          WEBDEPLOY_HOST: ${{ vars.WEBDEPLOY_HOST }}
-          WEBDEPLOY_USER: ${{ secrets.WEBDEPLOY_USER }}
-          WEBDEPLOY_PASSWORD: ${{ secrets.WEBDEPLOY_PASSWORD }}
+          FTPS_HOST: ${{ vars.FTPS_HOST }}
+          FTPS_API_USER: ${{ secrets.FTPS_API_USER }}
+          FTPS_API_PASSWORD: ${{ secrets.FTPS_API_PASSWORD }}
+          FTPS_ADMIN_USER: ${{ secrets.FTPS_ADMIN_USER }}
+          FTPS_ADMIN_PASSWORD: ${{ secrets.FTPS_ADMIN_PASSWORD }}
+          FTPS_MVC_USER: ${{ secrets.FTPS_MVC_USER }}
+          FTPS_MVC_PASSWORD: ${{ secrets.FTPS_MVC_PASSWORD }}
           VIW_DATABASE: ${{ secrets.VIW_DATABASE }}
           VIW_MIGRATIONS_DATABASE: ${{ secrets.VIW_MIGRATIONS_DATABASE }}
           ADMIN_BOOTSTRAP_ENABLED: ${{ vars.ADMIN_BOOTSTRAP_ENABLED }}

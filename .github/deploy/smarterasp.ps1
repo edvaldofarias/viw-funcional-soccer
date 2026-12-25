@@ -3,11 +3,13 @@ param([switch]$PrepareOnly)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = $env:RUNNER_TEMP
-$msdeploy = "$env:ProgramFiles\IIS\Microsoft Web Deploy V3\msdeploy.exe"
-$sites = [ordered]@{ api = $env:API_SITE; admin = $env:ADMIN_SITE; mvc = $env:MVC_SITE }
-$paths = @{ api = "$root\api"; admin = "$root\admin\browser"; mvc = "$root\mvc" }
+$paths = [ordered]@{ api = "$root\api"; admin = "$root\admin\browser"; mvc = "$root\mvc" }
 
-$required = @('VIW_DOMAIN','WEBDEPLOY_HOST','WEBDEPLOY_USER','WEBDEPLOY_PASSWORD','VIW_DATABASE','VIW_MIGRATIONS_DATABASE')
+$required = @('VIW_DOMAIN','FTPS_HOST','VIW_DATABASE','VIW_MIGRATIONS_DATABASE')
+foreach ($key in $paths.Keys) {
+    $prefix = 'FTPS_' + $key.ToUpperInvariant()
+    $required += "${prefix}_USER","${prefix}_PASSWORD"
+}
 if ($env:ADMIN_BOOTSTRAP_ENABLED -and $env:ADMIN_BOOTSTRAP_ENABLED -notin 'true','false') {
     throw 'ADMIN_BOOTSTRAP_ENABLED deve ser true ou false.'
 }
@@ -27,12 +29,11 @@ if ($env:VIW_VISITS_KEY -and $env:VIW_VISITS_KEY.Length -lt 32) { throw 'VIW_VIS
 if ($env:VIW_MONITORING_API_KEY -and ($env:VIW_MONITORING_API_KEY.Length -lt 32 -or $env:VIW_MONITORING_API_KEY.Length -gt 512)) {
     throw 'VIW_MONITORING_API_KEY exige entre 32 e 512 caracteres.'
 }
-if ($env:VIW_DOMAIN -cnotmatch '^[a-z0-9-]+(\.[a-z0-9-]+)+$' -or $env:WEBDEPLOY_HOST -notmatch '^[a-z0-9-]+(\.[a-z0-9-]+)+$') {
-    throw 'Informe somente os nomes DNS em VIW_DOMAIN e WEBDEPLOY_HOST.'
+if ($env:VIW_DOMAIN -cnotmatch '^[a-z0-9-]+(\.[a-z0-9-]+)+$' -or $env:FTPS_HOST -notmatch '^[a-z0-9-]+(\.[a-z0-9-]+)+$') {
+    throw 'Informe somente os nomes DNS em VIW_DOMAIN e FTPS_HOST.'
 }
-if (($sites.Values | Sort-Object -Unique).Count -ne 3) { throw 'Use três sites IIS distintos.' }
-foreach ($site in $sites.Values) {
-    if ($site -notmatch '^[a-z0-9_-]+$') { throw 'Nome de site IIS inválido.' }
+if (($env:FTPS_API_USER,$env:FTPS_ADMIN_USER,$env:FTPS_MVC_USER | Sort-Object -Unique).Count -ne 3) {
+    throw 'Use uma conta FTPS restrita e distinta por aplicação.'
 }
 $public = "https://$env:VIW_DOMAIN"
 $api = "https://api.$env:VIW_DOMAIN"
@@ -82,18 +83,65 @@ Set-Content $index $html -Encoding utf8
 Copy-Item "$PSScriptRoot\admin.web.config" "$root\admin\browser\web.config"
 if ($PrepareOnly) { return }
 
-function Sync-Site($key, [switch]$Preview) {
-    $site = $sites[$key]
-    $endpoint = "https://$($env:WEBDEPLOY_HOST):8172/MsDeploy.axd?site=$site"
-    $destination = "-dest:contentPath=$site,computerName='$endpoint',userName='$env:WEBDEPLOY_USER',password='$env:WEBDEPLOY_PASSWORD',authType=Basic"
-    $options = @('-verb:sync', "-source:contentPath=$($paths[$key])", $destination, '-useChecksum',
-        '-enableRule:DoNotDeleteRule', '-skip:objectName=filePath,absolutePath=\.pdb$')
-    if ($key -ne 'admin') { $options += '-enableRule:AppOffline' }
-    if ($Preview) { $options += '-whatif' }
-    & $msdeploy @options
+Add-Type -Path "$root\tools\FluentFTP\lib\net8.0\FluentFTP.dll"
+
+function Sync-Site($key, [switch]$Preflight) {
+    $prefix = 'FTPS_' + $key.ToUpperInvariant()
+    $client = [FluentFTP.FtpClient]::new($env:FTPS_HOST,
+        [Environment]::GetEnvironmentVariable("${prefix}_USER"),
+        [Environment]::GetEnvironmentVariable("${prefix}_PASSWORD"), 21)
+    $client.Config.EncryptionMode = 'Explicit'
+    $client.Config.DataConnectionEncryption = $true
+    $client.Config.DataConnectionType = 'AutoPassive'
+    $client.Config.ValidateAnyCertificate = $false
+    try {
+        Write-Host "FTPS: $key (pré-validação: $Preflight)"
+        $client.Connect()
+        $marker = "/viw-target-$key"
+        if (!$client.IsEncrypted -or !$client.DirectoryExists($marker)) {
+            throw "Destino FTPS inválido para $key. Confira a raiz da conta e a pasta $marker."
+        }
+        if ($Preflight) {
+            $probe = "$marker/$([guid]::NewGuid()).txt"
+            if ($client.UploadBytes([byte[]](1,2,3), $probe, 'NoCheck') -ne 'Success') {
+                throw "Falha na escrita FTPS de $key."
+            }
+            try {
+                if ($client.GetFileSize($probe) -ne 3) { throw "Falha na verificação FTPS de $key." }
+            } finally {
+                $client.DeleteFile($probe)
+            }
+            return
+        }
+
+        $sitePath = $paths[$key]
+        $last = if ($key -eq 'admin') { 'index.html' } else { 'web.config' }
+        $files = Get-ChildItem -LiteralPath $sitePath -File -Recurse -Force |
+            Where-Object { $_.Extension -ne '.pdb' -and $_.FullName -notmatch '[\\/]\.well-known[\\/]' -and $_.Name -ne 'app_offline.htm' } |
+            Sort-Object { $_.FullName -eq (Join-Path $sitePath $last) }
+        if (!(Test-Path -LiteralPath (Join-Path $sitePath $last) -PathType Leaf)) { throw "Pacote inválido: $key." }
+        if ($key -ne 'admin') {
+            $message = [Text.Encoding]::UTF8.GetBytes('Atualização em andamento.')
+            if ($client.UploadBytes($message, '/app_offline.htm', 'OverwriteInPlace') -ne 'Success') {
+                throw "Não foi possível pausar $key."
+            }
+            Start-Sleep -Seconds 10
+        }
+        foreach ($file in $files) {
+            $remote = '/' + [IO.Path]::GetRelativePath($sitePath, $file.FullName).Replace('\','/')
+            if ($client.UploadFile($file.FullName, $remote, 'OverwriteInPlace', $true) -ne 'Success' -or
+                $client.GetFileSize($remote) -ne $file.Length) {
+                throw "Transferência incompleta: $key$remote."
+            }
+        }
+        # Não iniciar uma aplicação .NET parcialmente atualizada.
+        if ($key -ne 'admin') { $client.DeleteFile('/app_offline.htm') }
+    } finally {
+        $client.Dispose()
+    }
 }
 
-foreach ($key in $sites.Keys) { Sync-Site $key -Preview }
+foreach ($key in $paths.Keys) { Sync-Site $key -Preflight }
 Push-Location "$PSScriptRoot\..\..\backend"
 try {
     $env:ConnectionStrings__ViwDatabase = $env:VIW_MIGRATIONS_DATABASE

@@ -6,8 +6,15 @@ Destino: SmarterASP.NET com três sites IIS e um SQL Server já criado. O pipeli
 
 1. Criar três sites **exclusivos do VIW**, com pastas distintas. Não apontar para o site La Liga. Usar pools separados para MVC e API (ASP.NET Core 10 in-process). Confirmar suporte a URL Rewrite no site estático do Angular.
 2. Configurar DNS, certificado válido e HTTPS obrigatório para `exemplo.com.br` (MVC), `api.exemplo.com.br` (API) e `admin.exemplo.com.br` (Angular). O Admin usa a raiz e o IIS reescreve rotas como `/players` para `index.html`. Os cookies da API continuam HttpOnly, Secure e SameSite Strict. Não compartilhar cookies pelo domínio inteiro.
-3. Confirmar que os três perfis VSWebDeploy usam o mesmo servidor, porta 8172, usuário e senha, com permissão de `contentPath`. Se forem diferentes, não ativar este fluxo antes de adaptar os destinos. O nome IIS é o **Nome do site** do perfil, não o subdomínio.
-4. Confirmar acesso do runner Windows do GitHub ao Web Deploy e ao SQL Server, com TLS válido e permissões restritas. Se houver restrição de IP, usar um runner autorizado; não abrir o banco indiscriminadamente.
+3. No painel FTP, criar três contas com senhas diferentes, cada uma limitada à pasta de uma aplicação. Não usar a conta raiz. Cada conta deve enxergar a própria pasta como `/` e ter permissão para listar, criar, sobrescrever e excluir arquivos e criar subpastas.
+4. No gerenciador de arquivos, criar uma pasta vazia de identificação em cada destino, conforme a tabela. Mantê-la entre publicações. O cliente não acrescenta `/api`, `/admin` ou `/viw` à raiz da conta.
+5. Confirmar acesso do runner Windows do GitHub ao FTPS explícito (porta 21 e canais de dados passivos) e ao SQL Server, com TLS válido. Não liberar FTP sem criptografia nem desativar a verificação do certificado.
+
+| Site | Raiz da conta no painel | Pasta de identificação no painel | Secrets de `production` |
+| --- | --- | --- | --- |
+| API | `/api` | `/api/viw-target-api` | `FTPS_API_USER`, `FTPS_API_PASSWORD` |
+| Angular | `/admin` | `/admin/viw-target-admin` | `FTPS_ADMIN_USER`, `FTPS_ADMIN_PASSWORD` |
+| MVC | `/viw` | `/viw/viw-target-mvc` | `FTPS_MVC_USER`, `FTPS_MVC_PASSWORD` |
 
 ## Configuração do GitHub
 
@@ -16,9 +23,8 @@ Em **Settings → Environments → production**, permitir somente a branch `main
 | Tipo | Nome | Valor |
 | --- | --- | --- |
 | Variable | `VIW_DOMAIN` | Domínio público em minúsculas, sem `https://`, `www`, porta ou barra, por exemplo `exemplo.com.br` |
-| Variable | `WEBDEPLOY_HOST` | Apenas o host da URL de serviço, sem protocolo, porta ou caminho |
-| Variable | `MVC_SITE`, `API_SITE`, `ADMIN_SITE` | Três variáveis, uma para cada nome IIS |
-| Secret | `WEBDEPLOY_USER`, `WEBDEPLOY_PASSWORD` | Credenciais de publicação, uma por segredo |
+| Variable | `FTPS_HOST` | Nome DNS do servidor FTP, sem protocolo, porta ou caminho. Usar o host coberto pelo certificado |
+| Secret | Seis secrets FTPS da tabela acima | Copiar os logins completos exibidos pelo painel e as respectivas senhas. Não reutilizar as credenciais de Web Deploy |
 | Secret | `VIW_DATABASE` | Conexão de execução da API, com privilégios mínimos |
 | Secret | `VIW_MIGRATIONS_DATABASE` | Conexão ao **mesmo banco**, com permissão de alterar tabelas, índices, constraints e criar o schema `admin` |
 | Variable | `ADMIN_BOOTSTRAP_ENABLED` | `false` normalmente. Usar `true` somente para criar o primeiro administrador |
@@ -48,12 +54,12 @@ O Worker continua na validação existente, mas não é publicado. Não há sinc
 ## Pipeline de publicação
 
 1. O [workflow](../../.github/workflows/ci.yml) exige sucesso da CI. PRs não publicam. O job de produção é serializado e confere se o commit ainda é a ponta da `main`.
-2. Gerar os três pacotes e executar o [script](../../.github/deploy/smarterasp.ps1). Ele simula os três destinos com `-whatif` antes de alterar o banco.
+2. Gerar os três pacotes e executar o [script](../../.github/deploy/smarterasp.ps1). Antes de alterar o banco, o FluentFTP autentica as três contas, confere cada pasta de identificação, envia um arquivo temporário de três bytes, verifica o tamanho e o remove. Essa verificação não garante que o IIS liberará arquivos em uso.
 3. Executar `dotnet ef database update` para `ViwDbContext` e depois `AdminIdentityDbContext`. Não há backup automático nem transação única entre os contextos. Revisar mudanças incompatíveis antes do merge: a API anterior ainda pode estar em operação.
-4. Publicar API e conferir `/health/ready` e `/api/admin/session/csrf` com a origem do Admin. Publicar Angular e conferir `/players`. Publicar MVC e conferir `/health/live`. Web Deploy preserva arquivos ausentes no pacote; revisar arquivos obsoletos periodicamente.
+4. Publicar API e conferir `/health/ready` e `/api/admin/session/csrf` com a origem do Admin. Publicar Angular com `index.html` por último e conferir `/players`. Publicar MVC e conferir `/health/live`. A transferência verifica o tamanho de cada arquivo, ignora `.well-known` e símbolos `.pdb` e não espelha exclusões. Revisar arquivos obsoletos periodicamente.
 5. Após o primeiro deploy, conferir login, gravação com CSRF, consulta pública e fotos no navegador. Em caso de falha, verificar os passos já concluídos antes de repetir; não há rollback automático.
 
-Rollback do pacote não desfaz migrações automaticamente. Planejar compatibilidade e recuperação dos dados antes de mudanças destrutivas.
+Durante a transferência da API e do MVC, `app_offline.htm` pausa a aplicação. Se o envio falhar, o arquivo permanece para evitar iniciar uma versão incompleta. Corrigir a causa e repetir a publicação, ou restaurar o pacote completo antes de retirar `app_offline.htm` manualmente. Rollback do pacote não desfaz migrações automaticamente. Planejar compatibilidade e recuperação dos dados antes de mudanças destrutivas.
 
 ## Operação
 

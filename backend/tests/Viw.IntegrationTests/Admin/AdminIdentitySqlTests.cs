@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -19,6 +20,37 @@ namespace Viw.IntegrationTests.Admin;
 
 public sealed class AdminIdentitySqlTests
 {
+    [Fact]
+    public async Task Deployment_bootstrap_creates_only_the_first_account_and_preserves_manual_guard()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration["Admin:BootstrapEmail"] = "initial@viw.test";
+        var password = Guid.NewGuid() + "!Test9";
+        builder.Configuration["Admin:BootstrapPassword"] = password;
+        builder.AddViwAdmin(null);
+        builder.Services.RemoveAll<IDbContextOptionsConfiguration<AdminIdentityDbContext>>();
+        builder.Services.AddDbContext<AdminIdentityDbContext>(options => options.UseSqlite(connection));
+        await using var app = builder.Build();
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AdminIdentityDbContext>();
+        await db.Database.EnsureCreatedAsync();
+
+        await app.BootstrapAdminAsync(skipExisting: true);
+        app.Configuration["Admin:BootstrapEmail"] = "another@viw.test";
+        app.Configuration["Admin:BootstrapPassword"] = Guid.NewGuid() + "!Test9";
+        await app.BootstrapAdminAsync(skipExisting: true);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => app.BootstrapAdminAsync());
+
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
+        var user = await users.Users.SingleAsync();
+        user.Email.ShouldBe("initial@viw.test");
+        (await users.CheckPasswordAsync(user, password)).ShouldBeTrue();
+        (await users.IsInRoleAsync(user, "Administrator")).ShouldBeTrue();
+        (await db.SecurityEvents.CountAsync()).ShouldBe(1);
+    }
+
     [Fact]
     public async Task Visits_require_a_server_key_group_sessions_and_count_only_page_views()
     {

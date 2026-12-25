@@ -64,12 +64,21 @@ builder.Services.AddAuthorization(options => options.AddPolicy(MonitoringAuthent
     policy => policy.AddAuthenticationSchemes(MonitoringAuthenticationHandler.SchemeName).RequireAuthenticatedUser().RequireClaim("permission", "imports.read")));
 builder.Services.Configure<ForwardedHeadersOptions>(options => options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
 builder.AddViwAdmin(connectionString);
+var adminOrigin = builder.Configuration["Admin:Origin"];
+if (!string.IsNullOrEmpty(adminOrigin))
+{
+    if (!Uri.TryCreate(adminOrigin, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps
+        || adminOrigin != uri.GetLeftPart(UriPartial.Authority) || uri.UserInfo.Length != 0)
+        throw new InvalidOperationException("Admin:Origin deve ser uma origem HTTPS sem barra final.");
+    builder.Services.AddCors(options => options.AddPolicy("Admin", policy => policy
+        .WithOrigins(adminOrigin).AllowCredentials().AllowAnyMethod().AllowAnyHeader()));
+}
 builder.Services.AddScoped<VisitRecorder>();
 if (!string.IsNullOrWhiteSpace(connectionString)) builder.Services.AddHostedService<VisitRetention>();
 builder.Services.Configure<Viw.Infrastructure.Imports.MediaOptions>(builder.Configuration.GetSection("Media"));
 builder.Services.AddSingleton<Viw.Infrastructure.Imports.MediaReader>();
 var app = builder.Build();
-if (args.Contains("--bootstrap-admin")) { await app.BootstrapAdminAsync(); return; }
+if (args.Contains("--bootstrap-admin")) { await app.BootstrapAdminAsync(skipExisting: args.Contains("--skip-existing")); return; }
 app.UseForwardedHeaders();
 app.UseWhen(ctx => HttpMethods.IsGet(ctx.Request.Method) && !ctx.Request.Path.StartsWithSegments("/api/admin")
     && !ctx.Request.Path.StartsWithSegments("/api/v1/imports"), branch => branch.UseResponseCompression());
@@ -84,6 +93,8 @@ app.Use(async (context,next)=> {
     }
     await next();
 });
+if (!string.IsNullOrEmpty(adminOrigin))
+    app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/api"), branch => branch.UseCors("Admin"));
 app.UseRateLimiter();
 app.UseDefaultFiles();
 app.UseStaticFiles();

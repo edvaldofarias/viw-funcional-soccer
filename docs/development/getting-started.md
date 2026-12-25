@@ -62,7 +62,7 @@ Use ambiente ou User Secrets dos hosts para segredos. Não versionar `.env`, tok
 
 Unidade: limites das opções de execução. Integração: pipeline HTTP real via WebApplicationFactory, contrato público de estado, liveness e 404. Há testes do modelo/migrations e oito cenários com SQL Server real isolado, habilitado por `ConnectionStrings__ViwTestServer`. Sem servidor, esses cenários são explicitamente ignorados. Não usar produção para testes.
 
-A CI executa restore, build, testes e build dos containers; não publica aplicações nem aplica migrations automaticamente.
+A CI executa restore, build, testes e build dos containers. Após a validação de um push na `main`, o job opcional de [produção](../operations/deployment.md) aplica migrations e publica os três sites se `DEPLOY_ENABLED=true`.
 
 ## Validação desta entrega
 

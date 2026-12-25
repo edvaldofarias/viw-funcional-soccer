@@ -35,7 +35,7 @@ export class Api {
   async get<T>(path: string, silent = false) {
     const session = this.session();
     const context = new HttpContext().set(background, silent);
-    try { return await firstValueFrom(this.http.get<T>('/api/' + path, {context, timeout: silent ? 15000 : undefined})); }
+    try { return await firstValueFrom(this.http.get<T>(apiUrl(path), {context, withCredentials: true, timeout: silent ? 15000 : undefined})); }
     catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 401 && session === this.session()) {
         this.session.set(null);
@@ -47,7 +47,7 @@ export class Api {
   async csrf() { this.token = (await this.get<{ token: string }>('admin/session/csrf')).token; }
   async change<T>(method: string, path: string, body: unknown) {
     if (!this.token) await this.csrf();
-    try { return await firstValueFrom(this.http.request<T>(method, '/api/' + path, { body, headers: { 'X-VIW-CSRF': this.token } })); }
+    try { return await firstValueFrom(this.http.request<T>(method, apiUrl(path), { body, withCredentials: true, headers: { 'X-VIW-CSRF': this.token } })); }
     catch (error) { if (error instanceof HttpErrorResponse && error.status === 401) { this.session.set(null); this.token = ''; } throw error; }
   }
   async restore() { try { this.session.set(await this.get<Session>('admin/session')); await this.csrf(); } catch { this.session.set(null); } }
@@ -63,6 +63,10 @@ export class Api {
     const values: T[] = []; for (let page = 1; page <= 1000; page++) { const result = await this.get<Page<T>>(path + (path.includes('?') ? '&' : '?') + 'page=' + page + '&pageSize=100'); values.push(...result.items); if (values.length >= result.totalCount) return values; if (!result.items.length) throw new Error('Consulta incompleta.'); } throw new Error('Consulta muito grande; refine a edição.');
   }
 }
+export function apiUrl(path: string): string {
+  return (document.querySelector<HTMLMetaElement>('meta[name="viw-api"]')?.content ?? '') + '/api/' + path;
+}
+
 export function message(error: unknown): string {
   if (error instanceof HttpErrorResponse) { if (error.status === 401) return 'Sua sessão expirou. Entre novamente.'; if (error.status === 403) return 'Seu perfil não permite esta ação.'; if (error.status === 409) return 'O registro foi alterado ou conflita com outro cadastro. Recarregue antes de salvar.'; if (error.status === 429) return 'Muitas tentativas. Aguarde um minuto.'; if (error.status === 400) return error.error?.message ?? error.error?.title ?? 'Confira os campos. Se a sessão mudou, recarregue a página.'; return 'Serviço indisponível. Tente novamente em instantes.'; }
   return 'Não foi possível concluir. Tente novamente.';

@@ -4,7 +4,7 @@
 
 `frontend/viw-admin` contém somente o Angular, inclusive dependências e testes. `frontend/mvc` contém todo o .NET do frontend: solução, SDK, propriedades, portal MVC e testes. A API administrativa continua no backend.
 
-O Admin é servido pela Web API em `/admin/`, na mesma origem de `/api/admin`. Pode usar um domínio como `admin.viwfuncionalsoccer.com.br` apontando para a API; o portal MVC público pode continuar em outro host. Não habilitar CORS com credenciais para origens genéricas. Em desenvolvimento, o proxy Angular encaminha `/api` para a API local.
+No Compose, a Web API serve o Admin em `/admin/`, na mesma origem de `/api/admin`. Em desenvolvimento, o proxy Angular encaminha `/api` para a API local. Na [publicação em três sites](../operations/deployment.md), o Angular usa `/` e lê a origem da API da meta `viw-api`. A API permite CORS com credenciais somente para `Admin:Origin`. Os dois subdomínios precisam usar HTTPS no mesmo domínio registrável para manter `SameSite=Strict`.
 
 ## Aparência
 
@@ -61,7 +61,7 @@ Para criar **somente a primeira conta**, configure temporariamente `Admin__Boots
 dotnet run --project backend/src/Viw.WebApi -- --bootstrap-admin
 ```
 
-O comando encerra após criar a conta e recusa executar se qualquer conta já existir. Não reseta senhas nem promove contas existentes. Remova as configurações de bootstrap após usá-lo. O Admin cria os acessos seguintes; cada usuário pode trocar a própria senha. Recuperação por e-mail, MFA e edição de perfis de contas existentes ainda não foram implementadas; não são simuladas pela interface.
+O comando manual encerra após criar a conta e recusa executar se qualquer conta já existir. No [deploy de produção](../operations/deployment.md#primeiro-administrador), `ADMIN_BOOTSTRAP_ENABLED=true` habilita a execução com `--skip-existing`: se já houver conta, o comando registra a decisão e encerra com sucesso. Nenhum dos modos reseta senhas ou promove contas existentes. Remova as configurações de bootstrap após usá-lo. O Admin cria os acessos seguintes; cada usuário pode trocar a própria senha. Recuperação por e-mail, MFA e edição de perfis de contas existentes ainda não foram implementadas; não são simuladas pela interface.
 
 ## Permissões e sessão
 
@@ -143,7 +143,7 @@ npm test
 npm run build
 ```
 
-Copiar o conteúdo de `dist/viw-admin/browser` para `backend/src/Viw.WebApi/wwwroot/admin` antes de publicar a API. Esses arquivos gerados são ignorados no Git. Não copiá-los para o portal MVC. Em IIS, encaminhar `/admin` e `/api` para o mesmo host ASP.NET Core e manter o fallback `/admin/{rota}`.
+Somente para o modo integrado, copiar o conteúdo de `dist/viw-admin/browser` para `backend/src/Viw.WebApi/wwwroot/admin` antes de publicar a API. Esses arquivos gerados são ignorados no Git. No SmarterASP.NET, o pipeline envia o Angular ao site administrativo, não à API nem ao MVC.
 
 Em Docker, aplicar separadamente `docker compose --profile migrations run --build --rm migrations` e `docker compose --profile migrations run --build --rm admin-migrations` após configurar a conexão.
 

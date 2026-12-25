@@ -40,3 +40,70 @@ jobs:
       - run: docker compose build webapi mvc worker tests mvc-tests
       - run: docker compose --profile tests run --rm tests
       - run: docker compose --profile tests run --rm mvc-tests
+
+  production:
+    needs: dotnet
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    environment: production
+    runs-on: windows-2022
+    permissions:
+      contents: read
+    concurrency:
+      group: smarterasp-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: backend/global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/viw-admin/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/viw-admin/package-lock.json
+      - name: Build Admin
+        working-directory: frontend/viw-admin
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit 1 }
+          .\node_modules\.bin\ng.cmd build --base-href / --output-path "$env:RUNNER_TEMP\admin"
+      - name: Publish API and MVC
+        run: |
+          dotnet publish backend\src\Viw.WebApi -c Release -o "$env:RUNNER_TEMP\api" /p:UseAppHost=false
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet publish frontend\mvc\Viw.Mvc -c Release -o "$env:RUNNER_TEMP\mvc" /p:UseAppHost=false
+      - run: dotnet tool restore
+        working-directory: backend
+      - name: Check Web Deploy and main
+        run: |
+          if (!(Test-Path "$env:ProgramFiles\IIS\Microsoft Web Deploy V3\msdeploy.exe")) {
+            choco install webdeploy --yes --no-progress
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          git fetch origin main
+          if ($LASTEXITCODE -or (git rev-parse FETCH_HEAD) -ne $env:GITHUB_SHA) { throw 'main mudou. Publicação cancelada.' }
+      - name: Validate sites, migrate SQL Server and deploy
+        env:
+          VIW_DOMAIN: ${{ vars.VIW_DOMAIN }}
+          API_SITE: ${{ vars.API_SITE }}
+          ADMIN_SITE: ${{ vars.ADMIN_SITE }}
+          MVC_SITE: ${{ vars.MVC_SITE }}
+          WEBDEPLOY_HOST: ${{ vars.WEBDEPLOY_HOST }}
+          WEBDEPLOY_USER: ${{ secrets.WEBDEPLOY_USER }}
+          WEBDEPLOY_PASSWORD: ${{ secrets.WEBDEPLOY_PASSWORD }}
+          VIW_DATABASE: ${{ secrets.VIW_DATABASE }}
+          VIW_MIGRATIONS_DATABASE: ${{ secrets.VIW_MIGRATIONS_DATABASE }}
+          ADMIN_BOOTSTRAP_ENABLED: ${{ vars.ADMIN_BOOTSTRAP_ENABLED }}
+          ADMIN_BOOTSTRAP_EMAIL: ${{ vars.ADMIN_BOOTSTRAP_ENABLED == 'true' && secrets.ADMIN_BOOTSTRAP_EMAIL || '' }}
+          ADMIN_BOOTSTRAP_PASSWORD: ${{ vars.ADMIN_BOOTSTRAP_ENABLED == 'true' && secrets.ADMIN_BOOTSTRAP_PASSWORD || '' }}
+          VIW_VISITS_KEY: ${{ secrets.VIW_VISITS_KEY }}
+          VIW_MONITORING_API_KEY: ${{ secrets.VIW_MONITORING_API_KEY }}
+          MEDIA_DRIVER: ${{ vars.Media__Driver }}
+          MEDIA_BUCKET: ${{ vars.Media__Bucket }}
+          MEDIA_R2_ENDPOINT: ${{ vars.Media__R2Endpoint }}
+          MEDIA_ACCESS_KEY_ID: ${{ secrets.Media__AccessKeyId }}
+          MEDIA_SECRET_ACCESS_KEY: ${{ secrets.Media__SecretAccessKey }}
+          VIW_GOOGLE_CLIENT_ID: ${{ vars.VIW_GOOGLE_CLIENT_ID }}
+          VIW_GOOGLE_CLIENT_SECRET: ${{ secrets.VIW_GOOGLE_CLIENT_SECRET }}
+          VIW_INSTAGRAM_ACCESS_TOKEN: ${{ secrets.VIW_INSTAGRAM_ACCESS_TOKEN }}
+        run: .\.github\deploy\smarterasp.ps1

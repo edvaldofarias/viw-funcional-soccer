@@ -6,6 +6,17 @@ import { Api, Choice, Source, loadingInterceptor, message, pendingRequests } fro
 import { Positions } from './positions';
 
 describe('Sessão do Admin',()=>{
+ it('envia credenciais e CSRF para a origem configurada',async()=>{
+  const meta=document.createElement('meta');
+  meta.name='viw-api';meta.content='https://api.example.org';document.head.prepend(meta);
+  try {
+   const {api,http}=setup();
+   const pending=api.csrf();
+   const request=http.expectOne('https://api.example.org/api/admin/session/csrf');
+   expect(request.request.withCredentials).toBe(true);
+   request.flush({token:'csrf'});await pending;
+  } finally {meta.remove();}
+ });
  afterEach(()=>{try{TestBed.inject(HttpTestingController).verify();}finally{TestBed.resetTestingModule();}});
  function setup(){TestBed.configureTestingModule({providers:[provideHttpClient(withInterceptors([loadingInterceptor])),provideHttpClientTesting()]});return {api:TestBed.inject(Api),http:TestBed.inject(HttpTestingController)};}
  it('mantém o carregamento até a última consulta terminar, inclusive com erro',async()=>{

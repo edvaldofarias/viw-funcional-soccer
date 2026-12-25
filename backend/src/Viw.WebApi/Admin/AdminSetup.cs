@@ -50,7 +50,7 @@ public static class AdminSetup
         if (!string.IsNullOrWhiteSpace(keys)) services.AddDataProtection().SetApplicationName("Viw.Admin").PersistKeysToFileSystem(new DirectoryInfo(keys));
     }
     /// <summary>Comando explícito de criação do primeiro administrador, sem cadastro público.</summary>
-    public static async Task BootstrapAdminAsync(this WebApplication app)
+    public static async Task BootstrapAdminAsync(this WebApplication app, bool skipExisting = false)
     {
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AdminIdentityDbContext>();
@@ -59,7 +59,12 @@ public static class AdminSetup
         var email = app.Configuration["Admin:BootstrapEmail"] ?? throw new InvalidOperationException("Defina Admin__BootstrapEmail.");
         var password = app.Configuration["Admin:BootstrapPassword"] ?? throw new InvalidOperationException("Defina Admin__BootstrapPassword em configuração secreta.");
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        if (await users.Users.AnyAsync()) throw new InvalidOperationException("Bootstrap permitido somente antes da primeira conta. Use o Admin para gerenciar acessos.");
+        if (await users.Users.AnyAsync())
+        {
+            if (!skipExisting) throw new InvalidOperationException("Bootstrap permitido somente antes da primeira conta. Use o Admin para gerenciar acessos.");
+            app.Logger.LogInformation("Bootstrap ignorado: já existe uma conta. Nenhum usuário foi alterado.");
+            return;
+        }
         foreach (var role in new[] { "Administrator", "Editor" })
         {
             var result = await roles.CreateAsync(new IdentityRole<Guid>(role));

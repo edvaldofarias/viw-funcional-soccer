@@ -1,4 +1,5 @@
 import { Component, ElementRef, Input, OnDestroy, ViewChild, signal } from '@angular/core';
+import { apiUrl } from './api';
 import { Photo } from './home-content';
 
 export function drawCrop(canvas: HTMLCanvasElement, image: ImageBitmap, zoom: number, x: number, y: number) {
@@ -44,7 +45,7 @@ export function jpeg(canvas: HTMLCanvasElement) {
         <button type="button" class="secondary" (click)="cancel()">Cancelar</button>
       </div>
     } @else if (target.photo || target.photoId) {
-      <img [src]="target.photo ? 'data:image/jpeg;base64,' + target.photo : '/api/admin/home/photos/' + target.photoId"
+      <img [src]="target.photo ? 'data:image/jpeg;base64,' + target.photo : apiUrl('admin/home/photos/' + target.photoId)"
            alt="Foto selecionada" loading="lazy">
       <button type="button" class="secondary" [disabled]="loading()" (click)="remove()">Remover foto</button>
     }
@@ -56,6 +57,7 @@ export function jpeg(canvas: HTMLCanvasElement) {
   `
 })
 export class HomePhoto implements OnDestroy {
+  readonly apiUrl = apiUrl;
   @Input({required: true}) target!: Photo;
   @Input() portrait = false;
   @ViewChild('canvas') canvas!: ElementRef<HTMLCanvasElement>;

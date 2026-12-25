@@ -25,6 +25,23 @@ namespace Viw.IntegrationTests.Admin;
 
 public sealed class AdminSecurityTests
 {
+    [Theory]
+    [InlineData("https://admin.example.org", "/api/admin/session/login", true)]
+    [InlineData("https://admin.example.org", "/api/v1/championships", true)]
+    [InlineData("https://other.example.org", "/api/admin/session/login", false)]
+    public async Task AdminCorsOnlyAllowsConfiguredOrigin(string origin, string path, bool allowed)
+    {
+        using var factory = Factory().WithWebHostBuilder(web => web.UseSetting("Admin:Origin", "https://admin.example.org"));
+        using var client = factory.CreateClient(new() { BaseAddress = new Uri("https://api.example.org") });
+        using var request = new HttpRequestMessage(HttpMethod.Options, path);
+        request.Headers.Add("Origin", origin);
+        request.Headers.Add("Access-Control-Request-Method", path.Contains("/admin/") ? "POST" : "GET");
+        request.Headers.Add("Access-Control-Request-Headers", "content-type,x-viw-csrf");
+        using var response = await client.SendAsync(request);
+        Assert.Equal(allowed, response.Headers.Contains("Access-Control-Allow-Credentials"));
+        Assert.Equal(allowed ? origin : null, response.Headers.TryGetValues("Access-Control-Allow-Origin", out var values) ? values.Single() : null);
+    }
+
     private static WebApplicationFactory<Program> Factory(Mock<IAdminService>? service=null,bool testAuthentication=false,string environment="Development")=>
         new WebApplicationFactory<Program>().WithWebHostBuilder(web=>web.UseEnvironment(environment)
         .ConfigureAppConfiguration((_,c)=>c.AddInMemoryCollection(new Dictionary<string,string?> { ["ConnectionStrings:ViwDatabase"]="",["Monitoring:ApiKey"]="test-monitor-key-for-tests-only-123456789" }))

@@ -47,7 +47,7 @@
   @if(processing()){<p role="status">Preparando foto…</p>}
   @if(photo() || (previousPhotoId && !removePhoto)){
     <p>Confira se a foto corresponde aos jogadores selecionados. Alterar a lista não altera a imagem.</p>
-    <img [src]="photo() ? 'data:image/jpeg;base64,' + photo() : '/api/admin/selection-photos/' + previousPhotoId" alt="Prévia da seleção">
+    <img [src]="photo() ? 'data:image/jpeg;base64,' + photo() : apiUrl('admin/selection-photos/' + previousPhotoId)" alt="Prévia da seleção">
     <button type="button" class="secondary" (click)="photo.set(null);removePhoto=true">Remover foto</button>
   }
 }

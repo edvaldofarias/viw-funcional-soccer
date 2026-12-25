@@ -1,6 +1,6 @@
 import { Component, inject, input, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Api, Award, message, playerPositions, Source, sourceTeamNames } from './api';
+import { Api, apiUrl, Award, message, playerPositions, Source, sourceTeamNames } from './api';
 import { jpeg } from './home-photo';
 import { PlayerPhoto } from './player-photo';
 
@@ -14,6 +14,7 @@ import { PlayerPhoto } from './player-photo';
     .member strong { flex:1 1 180px }`
 })
 export class ChampionshipSelection implements OnInit {
+  readonly apiUrl = apiUrl;
   private api = inject(Api);
   editionId = input.required<string>();
   definitionId = input.required<string>();

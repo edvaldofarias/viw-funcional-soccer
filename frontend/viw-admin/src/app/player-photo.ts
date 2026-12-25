@@ -1,4 +1,5 @@
 import { Component, Input, OnChanges, signal } from '@angular/core';
+import { apiUrl } from './api';
 
 @Component({
     selector: 'viw-player-photo', standalone: true, template:`
@@ -16,7 +17,7 @@ export class PlayerPhoto implements OnChanges {
     @Input() name = '';
     get imageUrl() {
         if (this.imageFailed() || !this.sourceId && !this.playerId) return this.enlarged ? this.portraitPlaceholder : this.placeholder;
-        return '/api/media/' + (this.sourceId ? 'sourceplayers/' : 'players/') + (this.sourceId || this.playerId) + (this.editionId ? '?editionId=' + this.editionId : '');
+        return apiUrl('media/' + (this.sourceId ? 'sourceplayers/' : 'players/') + (this.sourceId || this.playerId) + (this.editionId ? '?editionId=' + this.editionId : ''));
     }
     ngOnChanges() { this.imageFailed.set(false); }
     failed() { this.imageFailed.set(true); }

@@ -5,6 +5,7 @@ import { ViwDataTable } from './data-table';
 
 interface Ranking { name: string; views: number; slug?: string }
 interface Report {
+  portalBaseUrl: string | null;
   active: number; views: number; sessions: number; successful: number; failed: number;
   daily: { day: string; views: number; sessions: number }[];
   cups: Ranking[]; players: Ranking[]; pages: Ranking[];
@@ -35,16 +36,29 @@ interface Report {
       </div>
       <p>Sessões por navegador, não pessoas. Portal e Admin são contados separadamente. Horário de Brasília.</p>
       <div class="breakdown">
-        <section class="panel"><h2>Visitas por dia</h2>
+        <section class="panel daily"><h2>Visitas por dia</h2>
           @for (day of data.daily; track day.day) {
             <div class="line"><b>{{day.day | date:'dd/MM'}}</b> {{day.views}} visualizações · {{day.sessions}} sessões</div>
           } @empty {<p>Sem visitas no período.</p>}
         </section>
-        @for (group of [{title:'Páginas do portal', rows:data.pages}, {title:'Copas mais vistas', rows:data.cups}, {title:'Jogadores na Wiki', rows:data.players}]; track group.title) {
-          <section class="panel"><h2>{{group.title}}</h2>
-            @for (item of group.rows; track item.slug ?? item.name) {
-              <div class="line"><span>{{item.name}}</span><b class="count">{{item.views}}</b></div>
-            } @empty {<p>Sem visualizações no período.</p>}
+        @for (group of rankings; track group.key) {
+          @let rows = data[group.key];
+          @let open = expanded()[group.key];
+          <section class="panel ranking"><h2>{{group.title}}</h2>
+            <div class="rows" [class.expanded]="open">
+              @for (item of open ? rows : rows.slice(0, 5); track item.slug ?? item.name) {
+                <div class="line">
+                  @if (data.portalBaseUrl) {
+                    <a [href]="data.portalBaseUrl + group.prefix + (item.slug ?? item.name)" target="_blank" rel="noopener noreferrer">{{item.name}}</a>
+                  } @else {<span>{{item.name}}</span>}
+                  <b class="count">{{item.views}}</b>
+                </div>
+              } @empty {<p>Sem visualizações no período.</p>}
+            </div>
+            @if (rows.length > 5) {
+              <button class="quiet" [attr.aria-expanded]="open" [attr.aria-label]="(open ? 'Ver menos: ' : 'Ver mais: ') + group.title"
+                (click)="toggle(group.key)">{{open ? 'Ver menos' : 'Ver mais'}} ({{rows.length}})</button>
+            }
           </section>
         }
       </div>
@@ -68,7 +82,11 @@ interface Report {
     .metrics,.breakdown{display:grid;gap:14px;margin-block:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
     .metrics strong{display:block;font-size:2rem}
     .breakdown{grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}
-    .breakdown section{max-height:285px;overflow:auto}
+    .daily{max-height:285px;overflow:auto}
+    .ranking{display:flex;flex-direction:column;min-width:0}
+    .rows.expanded{max-height:50vh;overflow:auto}
+    .ranking button{align-self:start;margin-top:10px}
+    .line a{color:var(--accent);text-decoration:underline}
     .line{display:flex;justify-content:space-between;gap:12px;padding-block:8px;overflow-wrap:anywhere}
     .count{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
     h2{font-size:1.1rem}td{overflow-wrap:anywhere;min-width:98px}
@@ -76,16 +94,29 @@ interface Report {
 })
 export class Visits implements OnInit {
   private api = inject(Api);
+  readonly rankings = [
+    {key:'pages', title:'Páginas do portal', prefix:''},
+    {key:'cups', title:'Copas mais vistas', prefix:'/campeonatos/'},
+    {key:'players', title:'Jogadores na Wiki', prefix:'/wiki/jogadores/'}
+  ] as const;
+  expanded = signal({pages:false, cups:false, players:false});
   report = signal<Report | null>(null);
   busy = signal(false);
   error = signal('');
 
   ngOnInit() { void this.load('7'); }
 
+  toggle(key: 'pages' | 'cups' | 'players') {
+    this.expanded.update(state => ({...state, [key]: !state[key]}));
+  }
+
   async load(days: string) {
     this.busy.set(true);
     this.error.set('');
-    try { this.report.set(await this.api.get<Report>('admin/visits?days=' + days)); }
+    try {
+      this.report.set(await this.api.get<Report>('admin/visits?days=' + days));
+      this.expanded.set({pages:false, cups:false, players:false});
+    }
     catch (e) { this.report.set(null); this.error.set(message(e)); }
     finally { this.busy.set(false); }
   }

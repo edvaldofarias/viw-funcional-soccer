@@ -62,17 +62,18 @@ public sealed class VisitsController(AdminIdentityDbContext db, IConfiguration c
             .GroupBy(v => v.Event).Select(g => new { Action = g.Key, Count = g.Count() }).ToListAsync(ct);
         var portal = views.Where(v => v.Event == "Portal");
         var pages = await portal.GroupBy(v => v.Path).Select(g => new { Name = g.Key, Views = g.Count() })
-            .OrderByDescending(x => x.Views).Take(5).ToListAsync(ct);
+            .OrderByDescending(x => x.Views).ThenBy(x => x.Name).ToListAsync(ct);
         const string cupPrefix = "/campeonatos/";
         const string playerPrefix = "/wiki/jogadores/";
         var cups = await portal.Where(v => v.Path.StartsWith(cupPrefix) && v.Path.Length > cupPrefix.Length)
             .Select(v => v.Path.Substring(cupPrefix.Length))
             .GroupBy(path => path.Substring(0, (path + "/").IndexOf("/")))
-            .Select(g => new { Name = g.Key, Views = g.Count() }).OrderByDescending(x => x.Views).Take(5).ToListAsync(ct);
+            .Select(g => new { Name = g.Key, Views = g.Count() })
+            .OrderByDescending(x => x.Views).ThenBy(x => x.Name).ToListAsync(ct);
         var playerViews = await portal.Where(v => v.Path.StartsWith(playerPrefix) && v.Path.Length > playerPrefix.Length)
             .GroupBy(v => v.Path.Substring(playerPrefix.Length))
             .Select(g => new { Slug = g.Key, Views = g.Count() }).OrderByDescending(x => x.Views).ThenBy(x => x.Slug)
-            .Take(5).ToListAsync(ct);
+            .ToListAsync(ct);
         var names = await admin.PlayerNamesAsync(playerViews.Select(x => x.Slug).ToArray(), ct);
         var players = playerViews.Select(x => new {
             x.Slug, Name = names.GetValueOrDefault(x.Slug, "Perfil indisponível"), x.Views
@@ -88,6 +89,7 @@ public sealed class VisitsController(AdminIdentityDbContext db, IConfiguration c
             .Select(g => new { Visitor = g.Key, First = g.Min(v => v.AtUtc), Last = g.Max(v => v.AtUtc) })
             .ToDictionaryAsync(x => x.Visitor, ct);
         return Ok(new {
+            portalBaseUrl = config["Site:PublicBaseUrl"]?.TrimEnd('/'),
             active, daily, cups, players, pages, views = daily.Sum(x => x.Views),
             sessions = await views.Select(v => v.Visitor).Distinct().CountAsync(ct),
             successful = logins.FirstOrDefault(x => x.Action == "Login")?.Count ?? 0,

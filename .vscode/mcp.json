@@ -8,16 +8,8 @@
       "type": "http",
       "url": "https://mcp.site4now.net/mcp",
       "headers": {
-        "Authorization": "Bearer ${input:smarterasp-api-key}"
+        "Authorization": "Bearer ${env:SMARTERASP_API_KEY}"
       }
     }
-  },
-  "inputs": [
-    {
-      "id": "smarterasp-api-key",
-      "type": "promptString",
-      "description": "SmarterASP API Key",
-      "password": true
-    }
-  ]
+  }
 }

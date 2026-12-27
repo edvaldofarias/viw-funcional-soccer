@@ -75,6 +75,8 @@ viw-admin :focus-visible {outline:3px solid var(--accent);outline-offset:3px}
 .sidebar .nav-link {font-size:.875rem;font-weight:550;padding:12px;border-radius:10px}
 .sidebar .nav-link.active {font-weight:700}
 .sidebar-bottom {margin:auto 12px 0;border-top:1px solid var(--line);padding:14px 4px;font-size:.8rem;justify-content:space-between;overflow-wrap:anywhere}
+.sidebar-bottom strong {min-width:0}
+.sidebar-bottom button {flex:none;white-space:nowrap}
 .workspace {padding:clamp(16px,3vw,46px);max-width:1500px;width:100%;margin-inline:auto;min-width:0}
 .page-header {justify-content:space-between}
 .badge {white-space:normal;overflow-wrap:anywhere;max-width:35%}

@@ -58,11 +58,11 @@ public sealed class AdminIdentitySqlTests
         await connection.OpenAsync();
         var key = Guid.NewGuid().ToString("N");
         var admin = new Mock<IAdminService>();
-        admin.Setup(x => x.PlayerNamesAsync(new[] { "atleta" }, It.IsAny<CancellationToken>()))
+        admin.Setup(x => x.PlayerNamesAsync(It.IsAny<string[]>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, string> { ["atleta"] = "Michel" });
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(web => web.UseEnvironment("Development")
             .ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> {
-                ["ConnectionStrings:ViwDatabase"] = "", ["Visits:Key"] = key
+                ["ConnectionStrings:ViwDatabase"] = "", ["Visits:Key"] = key, ["Site:PublicBaseUrl"] = "https://portal.viw.test/"
             })).ConfigureServices(s => {
                 s.AddSingleton(admin.Object);
                 s.RemoveAll<DbContextOptions<AdminIdentityDbContext>>();
@@ -106,6 +106,18 @@ public sealed class AdminIdentitySqlTests
         report.GetProperty("successful").GetInt32().ShouldBe(1);
         report.GetProperty("recent")[0].GetProperty("account").GetString().ShouldBe(user.Email);
         report.GetRawText().ShouldNotContain(password);
+        report.GetProperty("portalBaseUrl").GetString().ShouldBe("https://portal.viw.test");
+        for (var i = 1; i <= 5; i++)
+        {
+            foreach (var path in new[] { $"/campeonatos/copa-{i}", $"/wiki/jogadores/jogador-{i}" })
+                db.Visits.Add(new Visit { Visitor = visit.Visitor, Event = "Portal", Path = path, Device = visit.Device });
+        }
+        db.Visits.Add(new Visit { Visitor = visit.Visitor, Event = "Portal", Path = "/antiga", Device = visit.Device, AtUtc = DateTime.UtcNow.AddDays(-2) });
+        await db.SaveChangesAsync();
+        var today = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/admin/visits?days=1");
+        today.GetProperty("pages").GetArrayLength().ShouldBe(13);
+        today.GetProperty("cups").GetArrayLength().ShouldBe(6);
+        today.GetProperty("players").GetArrayLength().ShouldBe(6);
     }
     [Fact]
     public async Task Real_identity_login_cookie_csrf_password_change_and_logout_work_together()

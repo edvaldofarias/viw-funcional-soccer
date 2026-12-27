@@ -51,6 +51,13 @@ O script escreve as configurações de execução nos respectivos `web.config` d
 
 O Worker continua na validação existente, mas não é publicado. Não há sincronização automática com a fonte. A transferência inicial do banco local é uma operação separada: após as migrations, importar somente os dados revisados, preservando chaves e dependências. Não copiar contas, perfis, vínculos de acesso ou históricos de migrations nem substituir o banco já migrado. Conferir referências aos usuários locais e disponibilidade da mídia antes da carga.
 
+Na carga inicial do VIW, conferir a conclusão do backup na hospedagem e comparar as migrations, colunas, constraints, índices e definições de prêmio. Pausar o Worker local apenas durante a captura consistente e reativá-lo em seguida. Não repetir a carga em tabelas já preenchidas.
+
+- Carregar em uma transação, na ordem de dependência: `MediaAsset`, `Competition`, `ChampionshipEdition`, `EditionSource`, `Coach`, `Player`, `TeamEntry`, `SourcePlayer`, `PlayerIdentityLink`, `PlayerRegistration`, `CompetitionPhase`, `CompetitionGroup`, `CompetitionGroupTeam`, `CompetitionRound`, `Match`, `MatchSourceEvent`, `PlayerMatchStatistics` e `AwardGrant`.
+- Reutilizar as definições de prêmio existentes com os mesmos IDs. Manter as constraints ativas, deixar o SQL Server gerar `RowVersion` e substituir apenas os valores não nulos de `LinkedBy`, `UnlinkedBy` e `DecidedBy` por `migracao-local`.
+- Preservar administração, Home (incluindo Raio-X e instrutores), auditorias, filas, locks e históricos de importação do destino. Com o mesmo bucket R2, copiar apenas as referências de mídia. O JPEG de `SelectionPhoto` fica fora dessa carga.
+- Comparar os valores por ID antes do commit e após a gravação. Em caso de divergência antes do commit, reverter a transação. Validar campeonatos, equipes, partidas, Wiki, imagens do R2 e visibilidade do Raio-X no ambiente publicado.
+
 ## Pipeline de publicação
 
 1. O [workflow](../../.github/workflows/ci.yml) exige sucesso da CI. PRs não publicam. O job de produção é serializado e confere se o commit ainda é a ponta da `main`.

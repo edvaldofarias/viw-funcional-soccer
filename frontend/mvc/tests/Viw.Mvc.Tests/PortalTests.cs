@@ -8,6 +8,37 @@ namespace Viw.Mvc.Tests;
 
 public sealed class PortalTests
 {
+    [Theory]
+    [InlineData("/campeonatos")]
+    [InlineData("/estatisticas")]
+    [InlineData("/versus")]
+    [InlineData("/wiki")]
+    public async Task Public_pages_reuse_catalog_reads(string path)
+    {
+        await using var fixture = new PortalFixture { UseCache = true };
+        using var client = fixture.CreateClient();
+        await client.GetStringAsync(path);
+        fixture.Api.Requests.ShouldContain(url => url.StartsWith("/api/v1/championships") || url.StartsWith("/api/v1/players"));
+        fixture.Api.Requests.Clear();
+        await client.GetStringAsync(path);
+        fixture.Api.Requests.Single().ShouldBe("/api/v1/raio-x/visibility");
+    }
+
+    [Fact]
+    public async Task Wiki_retries_invalid_json_and_separates_searches()
+    {
+        await using var fixture = new PortalFixture { UseCache = true };
+        using var client = fixture.CreateClient();
+        fixture.Api.Malformed = true;
+        using var failed = await client.GetAsync("/wiki?busca=leo");
+        failed.IsSuccessStatusCode.ShouldBeFalse();
+        fixture.Api.Malformed = false;
+        await client.GetStringAsync("/wiki?busca=leo");
+        fixture.Api.Requests.Clear();
+        await client.GetStringAsync("/wiki?busca=reis");
+        fixture.Api.Requests.Single(url => url.StartsWith("/api/v1/players")).ShouldContain("search=reis");
+    }
+
     [Fact]
     public async Task Wiki_shows_each_club_but_counts_edition_cards_once_in_the_chart()
     {

@@ -13,6 +13,10 @@ dotnet run --project frontend/mvc/Viw.Mvc
 
 Configure `ViwApi__BaseUrl` com a origem da API e barra final. Configure `Site__PublicBaseUrl` com a origem pública definitiva, incluindo barra final. Em produção ela deve usar HTTPS. `Site__EnableIndexing` controla indexação; desenvolvimento desabilita por padrão. Não usar domínios de exemplo em produção.
 
+O Compose inicia o Redis na rede interna (`ConnectionStrings__Redis=redis:6379`). Fora do Compose, a conexão é opcional. Nos GETs de Campeonatos (inclusive jogos), Estatísticas, Versus e Wiki, o MVC reutiliza dados públicos de campeonatos e jogadores por **uma hora a partir da gravação**. A chave `viw:mvc:v1:` usa o hash da URL da API com filtros e paginação. HTML, votos individuais, relatos, links temporários e erros não entram no cache.
+
+Alterações administrativas e importações não invalidam entradas: os dados podem ficar defasados por até uma hora. Em falha do Redis, o MVC registra um aviso e consulta a API diretamente por 30 segundos antes de tentar novamente. Para conferir localmente, use `docker compose exec redis redis-cli --scan --pattern 'viw:mvc:v1:*'` e `docker compose exec redis redis-cli TTL CHAVE`.
+
 Docker: `docker compose up --build webapi mvc`. O portal fica em `http://localhost:5081/`; configure conexão do banco antes. `VIW_PUBLIC_BASE_URL` ajusta a origem dos links no Compose. O ambiente do Compose é Development; configurar Production, HTTPS e indexação explicitamente na hospedagem definitiva.
 
 Para testar em uma rede local confiável, crie `compose.override.yaml` (ignorado pelo Git) e adicione em `services.mvc.ports` a entrada `"<IPv4-do-Wi-Fi>:5081:8080"`. Aplique com `docker compose up -d --no-deps mvc`. O acesso por `localhost` continua disponível. Se o IP mudar, atualize a entrada. Para encerrar o compartilhamento, remova a entrada local e reaplique o comando. Restrinja eventuais permissões do firewall à sub-rede local.

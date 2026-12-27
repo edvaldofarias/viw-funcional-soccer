@@ -18,6 +18,7 @@ internal sealed class PortalFixture : WebApplicationFactory<Program>
     public string? InstagramToken { get; set; }
     public bool Indexing { get; set; } = true;
     public bool UseR2 { get; init; }
+    public bool UseCache { get; init; }
     protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseEnvironment("Development")
         .ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -28,6 +29,11 @@ internal sealed class PortalFixture : WebApplicationFactory<Program>
             ["Instagram:AccessToken"] = InstagramToken
         })).ConfigureServices(services =>
         {
+            if (UseCache)
+            {
+                services.AddDistributedMemoryCache();
+                services.AddSingleton<PortalCache>();
+            }
             services.AddHttpClient<ViwApiClient>().ConfigurePrimaryHttpMessageHandler(() => Api);
             services.AddHttpClient("visits").ConfigurePrimaryHttpMessageHandler(() => Api);
             services.AddHttpClient<InstagramFeedService>().ConfigurePrimaryHttpMessageHandler(() => Instagram);

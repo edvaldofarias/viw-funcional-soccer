@@ -105,4 +105,5 @@ jobs:
           VIW_GOOGLE_CLIENT_ID: ${{ vars.VIW_GOOGLE_CLIENT_ID }}
           VIW_GOOGLE_CLIENT_SECRET: ${{ secrets.VIW_GOOGLE_CLIENT_SECRET }}
           VIW_INSTAGRAM_ACCESS_TOKEN: ${{ secrets.VIW_INSTAGRAM_ACCESS_TOKEN }}
+          VIW_REDIS: ${{ secrets.VIW_REDIS }}
         run: .\.github\deploy\smarterasp.ps1

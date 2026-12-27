@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.Options;
+using StackExchange.Redis;
 using Viw.Mvc.Filters;
 using Viw.Mvc.Services;
 
@@ -47,6 +48,23 @@ builder.Services.AddHttpClient<ViwApiClient>((services, client) =>
 builder.Services.AddHttpClient("media", client => client.Timeout = TimeSpan.FromSeconds(5))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddMemoryCache();
+builder.Services.AddHttpContextAccessor();
+var redis = builder.Configuration.GetConnectionString("Redis");
+if (!string.IsNullOrWhiteSpace(redis))
+{
+    builder.Services.AddSingleton<PortalCache>();
+    var configuration = ConfigurationOptions.Parse(redis);
+    configuration.AbortOnConnectFail = false;
+    configuration.BacklogPolicy = BacklogPolicy.FailFast;
+    configuration.ConnectRetry = 1;
+    configuration.ConnectTimeout = 2000;
+    configuration.AsyncTimeout = 1500;
+    builder.Services.AddStackExchangeRedisCache(options =>
+    {
+        options.ConfigurationOptions = configuration;
+        options.InstanceName = "viw:mvc:v1:";
+    });
+}
 builder.Services.Configure<InstagramOptions>(builder.Configuration.GetSection("Instagram"));
 builder.Services.AddHttpClient<InstagramFeedService>(client =>
 {

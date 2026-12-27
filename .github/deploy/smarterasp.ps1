@@ -69,6 +69,7 @@ if ($env:MEDIA_DRIVER -ceq 'R2') {
 Set-IisEnvironment "$root\api\web.config" $apiSettings
 Set-IisEnvironment "$root\mvc\web.config" @{
     ViwApi__BaseUrl = "$api/"
+    ConnectionStrings__Redis = $env:VIW_REDIS
     Site__PublicBaseUrl = "$public/"
     Visits__Key = $env:VIW_VISITS_KEY
     Media__Driver = $env:MEDIA_DRIVER

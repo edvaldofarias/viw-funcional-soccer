@@ -5,7 +5,7 @@ using Viw.Contracts.Catalog;
 
 namespace Viw.Mvc.Services;
 
-public sealed class ViwApiClient(HttpClient http)
+public sealed class ViwApiClient(HttpClient http, PortalCache? cache = null)
 {
     private const int CardPageSize = 24;
     public async Task<string?[]> MediaLinksAsync(MediaReference[] items, CancellationToken ct)
@@ -31,7 +31,11 @@ public sealed class ViwApiClient(HttpClient http)
         return await response.Content.ReadAsByteArrayAsync(ct);
     }
     private static string PathFor(string slug) => "api/v1/championships/" + Uri.EscapeDataString(slug);
-    private async Task<T?> ReadAsync<T>(string path, CancellationToken ct) where T : class
+    private Task<T?> ReadAsync<T>(string path, CancellationToken ct) where T : class =>
+        cache is null ? FetchAsync<T>(path, ct) :
+            cache.ReadAsync(new Uri(http.BaseAddress!, path), () => FetchAsync<T>(path, ct), ct);
+
+    private async Task<T?> FetchAsync<T>(string path, CancellationToken ct) where T : class
     {
         using var response = await http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, ct);
         if (response.StatusCode == HttpStatusCode.NotFound) return null;

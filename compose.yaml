@@ -26,6 +26,9 @@ services:
     volumes:
       - admin-keys:/data/keys
       - worker-media:/media:ro
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
   mvc:
     build:
       context: .
@@ -35,6 +38,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ViwApi__BaseUrl: http://webapi:8080/
+      ConnectionStrings__Redis: redis:6379
       Media__Driver: ${Media__Driver:-Local}
       Visits__Key: ${VIW_VISITS_KEY:-}
       Google__ClientId: ${VIW_GOOGLE_CLIENT_ID:-}
@@ -43,6 +47,7 @@ services:
       Instagram__AccessToken: ${VIW_INSTAGRAM_ACCESS_TOKEN:-}
     depends_on:
       - webapi
+      - redis
   worker:
     build:
       context: .

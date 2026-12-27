@@ -10,6 +10,10 @@
       "headers": {
         "Authorization": "Bearer ${env:SMARTERASP_API_KEY}"
       }
+    },
+    "upstash": {
+      "type": "http",
+      "url": "https://mcp.upstash.com/mcp"
     }
   }
 }

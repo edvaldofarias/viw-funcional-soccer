@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.WebUtilities;
 using Viw.Contracts.Catalog;
@@ -8,6 +9,57 @@ namespace Viw.Mvc.Tests;
 
 public sealed class PortalTests
 {
+    [Fact]
+    public async Task Rest_cache_writes_with_expiration_then_serves_the_next_request()
+    {
+        await using var fixture = new PortalFixture { Upstash = new TestUpstash() };
+        using var client = fixture.CreateClient();
+        using var first = await client.GetAsync("/campeonatos");
+        first.EnsureSuccessStatusCode();
+        first.Headers.GetValues("X-Viw-Cache").Single().ShouldBe("HIT=0; MISS=1; ERROR=0; BYPASS=0");
+        fixture.Api.Requests.Clear();
+        using var second = await client.GetAsync("/campeonatos");
+        second.EnsureSuccessStatusCode();
+        second.Headers.GetValues("X-Viw-Cache").Single().ShouldBe("HIT=1; MISS=0; ERROR=0; BYPASS=0");
+        fixture.Api.Requests.ShouldNotContain(url => url.StartsWith("/api/v1/championships"));
+    }
+
+    [Theory]
+    [InlineData("GET")]
+    [InlineData("SET")]
+    public async Task Rest_failure_preserves_page_and_suspends_cache(string operation)
+    {
+        await using var fixture = new PortalFixture { Upstash = new TestUpstash(operation) };
+        using var client = fixture.CreateClient();
+        using var first = await client.GetAsync("/campeonatos");
+        first.EnsureSuccessStatusCode();
+        first.Headers.GetValues("X-Viw-Cache").Single().ShouldContain("ERROR=1");
+        using var second = await client.GetAsync("/campeonatos");
+        second.EnsureSuccessStatusCode();
+        second.Headers.GetValues("X-Viw-Cache").Single().ShouldContain("BYPASS=1");
+    }
+
+    private sealed class TestUpstash(string? fail = null) : HttpMessageHandler
+    {
+        private readonly Dictionary<string, string> values = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            request.RequestUri!.AbsoluteUri.ShouldBe("https://test.upstash.io/");
+            request.Method.ShouldBe(HttpMethod.Post);
+            request.Headers.Authorization!.ToString().ShouldBe("Bearer test-token");
+            var command = (await request.Content!.ReadFromJsonAsync<string[]>(ct))!;
+            if (command[0] == fail) return new(HttpStatusCode.Unauthorized);
+            if (command[0] == "GET")
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { result = values.GetValueOrDefault(command[1]) }) };
+            command[0].ShouldBe("SET");
+            command[3].ShouldBe("EX");
+            command[4].ShouldBe("3600");
+            values[command[1]] = command[2];
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { result = "OK" }) };
+        }
+    }
+
     [Theory]
     [InlineData("/campeonatos")]
     [InlineData("/estatisticas")]

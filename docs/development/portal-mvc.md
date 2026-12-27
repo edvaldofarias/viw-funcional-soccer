@@ -17,6 +17,8 @@ O Compose inicia o Redis na rede interna (`ConnectionStrings__Redis=redis:6379`)
 
 Alterações administrativas e importações não invalidam entradas: os dados podem ficar defasados por até uma hora. Em falha do Redis, o MVC registra um aviso e consulta a API diretamente por 30 segundos antes de tentar novamente. Para conferir localmente, use `docker compose exec redis redis-cli --scan --pattern 'viw:mvc:v1:*'` e `docker compose exec redis redis-cli TTL CHAVE`.
 
+O par `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN` tem prioridade sobre TCP. Por HTTPS, o MVC usa `GET` e `SET ... EX 3600` com chaves `viw:mvc:v1:rest:`. O cabeçalho `X-Viw-Cache` conta por resposta as leituras atendidas (`HIT`), ausências (`MISS`), falhas (`ERROR`) e consultas durante a suspensão (`BYPASS`). Uma saída sem entradas elegíveis pode ter todos os contadores zerados. Em falha de transporte, o aviso registra provedor, operação, tipo de erro e status HTTP quando disponível, sem token nem conteúdo.
+
 Docker: `docker compose up --build webapi mvc`. O portal fica em `http://localhost:5081/`; configure conexão do banco antes. `VIW_PUBLIC_BASE_URL` ajusta a origem dos links no Compose. O ambiente do Compose é Development; configurar Production, HTTPS e indexação explicitamente na hospedagem definitiva.
 
 Para testar em uma rede local confiável, crie `compose.override.yaml` (ignorado pelo Git) e adicione em `services.mvc.ports` a entrada `"<IPv4-do-Wi-Fi>:5081:8080"`. Aplique com `docker compose up -d --no-deps mvc`. O acesso por `localhost` continua disponível. Se o IP mudar, atualize a entrada. Para encerrar o compartilhamento, remova a entrada local e reaplique o comando. Restrinja eventuais permissões do firewall à sub-rede local.

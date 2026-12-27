@@ -50,8 +50,28 @@ builder.Services.AddHttpClient("media", client => client.Timeout = TimeSpan.From
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpContextAccessor();
 var redis = builder.Configuration.GetConnectionString("Redis");
-if (!string.IsNullOrWhiteSpace(redis))
+var restUrl = builder.Configuration["UPSTASH_REDIS_REST_URL"];
+var restToken = builder.Configuration["UPSTASH_REDIS_REST_TOKEN"];
+if (!string.IsNullOrWhiteSpace(restUrl) || !string.IsNullOrWhiteSpace(restToken))
 {
+    if (!Uri.TryCreate(restUrl, UriKind.Absolute, out var endpoint) || endpoint.Scheme != "https" ||
+        !endpoint.Host.EndsWith(".upstash.io", StringComparison.OrdinalIgnoreCase) || !endpoint.IsDefaultPort ||
+        endpoint.UserInfo.Length != 0 || endpoint.PathAndQuery != "/" || endpoint.Fragment.Length != 0 ||
+        string.IsNullOrWhiteSpace(restToken) || restToken.Any(char.IsWhiteSpace))
+        throw new InvalidOperationException("Configure a origem HTTPS e o token REST do Upstash.");
+
+    builder.Services.AddHttpClient("upstash", client =>
+    {
+        client.BaseAddress = endpoint;
+        client.DefaultRequestHeaders.Authorization = new("Bearer", restToken);
+        client.Timeout = TimeSpan.FromSeconds(2);
+    }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+    builder.Services.AddSingleton<IPortalStore, UpstashStore>();
+    builder.Services.AddSingleton<PortalCache>();
+}
+else if (!string.IsNullOrWhiteSpace(redis))
+{
+    builder.Services.AddSingleton<IPortalStore, RedisStore>();
     builder.Services.AddSingleton<PortalCache>();
     var configuration = ConfigurationOptions.Parse(redis);
     configuration.AbortOnConnectFail = false;
@@ -89,6 +109,7 @@ app.UseRequestLocalization(new RequestLocalizationOptions {
 });
 app.UseStatusCodePagesWithReExecute("/erro/{0}");
 app.UseRouting();
+app.Use(PortalCache.TrackAsync);
 app.UseRateLimiter();
 app.UseAuthentication();
 app.MapHealthChecks("/health/live");

@@ -26,7 +26,7 @@ Em **Settings → Environments → production**, permitir somente a branch `main
 | Variable | `FTPS_HOST` | Nome DNS do servidor FTP, sem protocolo, porta ou caminho. Usar o host coberto pelo certificado |
 | Secret | Seis secrets FTPS da tabela acima | Copiar os logins completos exibidos pelo painel e as respectivas senhas. Não reutilizar as credenciais de Web Deploy |
 | Secret | `VIW_DATABASE` | Conexão de execução da API, com privilégios mínimos |
-| Secret | `VIW_REDIS` | Opcional, somente MVC (`ConnectionStrings__Redis`). Upstash: `SEU-ENDPOINT.upstash.io:6379,user=default,password=SUA_SENHA,ssl=True`. Use o host, a porta e a senha Redis do painel, não a URL ou o token REST. O IIS precisa permitir saída TCP/TLS nessa porta. Sem o secret, o MVC consulta a API diretamente. |
+| Secret | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Par opcional, somente MVC. Use a origem `https://SEU-ENDPOINT.upstash.io` e o token REST de leitura e escrita, sem aspas. Requer saída HTTPS na porta 443. Sem ambos, o deploy não configura cache. `VIW_REDIS` não é mais usado pelo workflow. |
 | Secret | `VIW_MIGRATIONS_DATABASE` | Conexão ao **mesmo banco**, com permissão de alterar tabelas, índices, constraints e criar o schema `admin` |
 | Variable | `ADMIN_BOOTSTRAP_ENABLED` | `false` normalmente. Usar `true` somente para criar o primeiro administrador |
 | Secret | `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_PASSWORD` | Temporários, obrigatórios quando o bootstrap está ativo. Não são publicados no IIS |

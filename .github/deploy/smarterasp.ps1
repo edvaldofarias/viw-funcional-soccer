@@ -22,6 +22,12 @@ if ($env:MEDIA_DRIVER -ceq 'R2') {
 if ($env:VIW_GOOGLE_CLIENT_ID -or $env:VIW_GOOGLE_CLIENT_SECRET) {
     $required += 'VIW_GOOGLE_CLIENT_ID','VIW_GOOGLE_CLIENT_SECRET','VIW_VISITS_KEY'
 }
+if ($env:UPSTASH_REDIS_REST_URL -or $env:UPSTASH_REDIS_REST_TOKEN) {
+    $required += 'UPSTASH_REDIS_REST_URL','UPSTASH_REDIS_REST_TOKEN'
+    if ($env:UPSTASH_REDIS_REST_URL -notmatch '^https://[a-z0-9-]+\.upstash\.io/?$') {
+        throw 'UPSTASH_REDIS_REST_URL deve ser a origem HTTPS do banco Upstash.'
+    }
+}
 foreach ($key in $required) {
     if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($key))) { throw "Configure $key." }
 }
@@ -69,7 +75,8 @@ if ($env:MEDIA_DRIVER -ceq 'R2') {
 Set-IisEnvironment "$root\api\web.config" $apiSettings
 Set-IisEnvironment "$root\mvc\web.config" @{
     ViwApi__BaseUrl = "$api/"
-    ConnectionStrings__Redis = $env:VIW_REDIS
+    UPSTASH_REDIS_REST_URL = $env:UPSTASH_REDIS_REST_URL
+    UPSTASH_REDIS_REST_TOKEN = $env:UPSTASH_REDIS_REST_TOKEN
     Site__PublicBaseUrl = "$public/"
     Visits__Key = $env:VIW_VISITS_KEY
     Media__Driver = $env:MEDIA_DRIVER

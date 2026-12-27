@@ -17,7 +17,9 @@ O Compose inicia o Redis na rede interna (`ConnectionStrings__Redis=redis:6379`)
 
 Alterações administrativas e importações não invalidam entradas: os dados podem ficar defasados por até uma hora. Em falha do Redis, o MVC registra um aviso e consulta a API diretamente nas ausências de L1 por 30 segundos antes de tentar novamente. Para conferir localmente, use `docker compose exec redis redis-cli --scan --pattern 'viw:mvc:v2:*'` e `docker compose exec redis redis-cli TTL CHAVE`.
 
-O par `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN` tem prioridade sobre TCP. Por HTTPS, o MVC usa `GET` e `SET ... EX 3600` com chaves `viw:mvc:v2:rest:`. O cabeçalho `X-Viw-Cache` conta por resposta as leituras atendidas (`HIT` = `L1` + `L2`), ausências (`MISS`), falhas (`ERROR`) e consultas durante a suspensão (`BYPASS`). Uma saída sem entradas elegíveis pode ter todos os contadores zerados. Em falha de transporte, o aviso registra provedor, operação, tipo de erro e status HTTP quando disponível, sem token nem conteúdo.
+TCP tem prioridade. Ambos os transportes usam strings JSON com as mesmas chaves `viw:mvc:v2:rest:` para reaproveitar entradas anteriores. Se TCP falhar em `GET` ou `SET`, o MVC repete a operação por HTTPS quando `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN` estão configurados e usa HTTPS por 30 segundos. Uma chave ausente não dispara uma segunda leitura. Sem TCP configurado, o par REST funciona sozinho.
+
+`X-Viw-Cache` conta por resposta as leituras atendidas (`HIT` = `L1` + `L2`), ausências (`MISS`), falhas do cache (`ERROR`) e consultas durante a suspensão (`BYPASS`). `X-Viw-Transport` conta operações TCP concluídas, tentativas HTTPS e falhas TCP que acionaram HTTPS (`TCP_ERROR`). Um acerto exclusivamente em memória não usa transporte. Os avisos de falha não incluem credenciais nem conteúdo.
 
 Docker: `docker compose up --build webapi mvc`. O portal fica em `http://localhost:5081/`; configure conexão do banco antes. `VIW_PUBLIC_BASE_URL` ajusta a origem dos links no Compose. O ambiente do Compose é Development; configurar Production, HTTPS e indexação explicitamente na hospedagem definitiva.
 

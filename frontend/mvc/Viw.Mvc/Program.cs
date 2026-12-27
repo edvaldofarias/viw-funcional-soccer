@@ -52,7 +52,8 @@ builder.Services.AddHttpContextAccessor();
 var redis = builder.Configuration.GetConnectionString("Redis");
 var restUrl = builder.Configuration["UPSTASH_REDIS_REST_URL"];
 var restToken = builder.Configuration["UPSTASH_REDIS_REST_TOKEN"];
-if (!string.IsNullOrWhiteSpace(restUrl) || !string.IsNullOrWhiteSpace(restToken))
+var hasRest = !string.IsNullOrWhiteSpace(restUrl) || !string.IsNullOrWhiteSpace(restToken);
+if (hasRest)
 {
     if (!Uri.TryCreate(restUrl, UriKind.Absolute, out var endpoint) || endpoint.Scheme != "https" ||
         !endpoint.Host.EndsWith(".upstash.io", StringComparison.OrdinalIgnoreCase) || !endpoint.IsDefaultPort ||
@@ -66,25 +67,30 @@ if (!string.IsNullOrWhiteSpace(restUrl) || !string.IsNullOrWhiteSpace(restToken)
         client.DefaultRequestHeaders.Authorization = new("Bearer", restToken);
         client.Timeout = TimeSpan.FromSeconds(2);
     }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-    builder.Services.AddSingleton<IPortalStore, UpstashStore>();
-    builder.Services.AddSingleton<PortalCache>();
+    builder.Services.AddSingleton<UpstashStore>();
 }
-else if (!string.IsNullOrWhiteSpace(redis))
+if (!string.IsNullOrWhiteSpace(redis))
 {
-    builder.Services.AddSingleton<IPortalStore, RedisStore>();
-    builder.Services.AddSingleton<PortalCache>();
     var configuration = ConfigurationOptions.Parse(redis);
+    if (!builder.Environment.IsDevelopment() && !configuration.Ssl)
+        throw new InvalidOperationException("Redis TCP exige TLS em produção.");
+    if (hasRest && (configuration.EndPoints.Count != 1 ||
+        configuration.EndPoints[0] is not System.Net.DnsEndPoint host ||
+        !host.Host.Equals(new Uri(restUrl!).Host, StringComparison.OrdinalIgnoreCase) ||
+        configuration.DefaultDatabase is > 0))
+        throw new InvalidOperationException("TCP e HTTPS devem apontar para o mesmo banco Upstash.");
+    builder.Services.AddSingleton(configuration);
+    builder.Services.AddSingleton<IPortalStore, RedisStore>();
     configuration.AbortOnConnectFail = false;
     configuration.BacklogPolicy = BacklogPolicy.FailFast;
     configuration.ConnectRetry = 1;
     configuration.ConnectTimeout = 2000;
     configuration.AsyncTimeout = 1500;
-    builder.Services.AddStackExchangeRedisCache(options =>
-    {
-        options.ConfigurationOptions = configuration;
-        options.InstanceName = "viw:mvc:v2:";
-    });
 }
+else if (hasRest)
+    builder.Services.AddSingleton<IPortalStore>(services => services.GetRequiredService<UpstashStore>());
+if (hasRest || !string.IsNullOrWhiteSpace(redis))
+    builder.Services.AddSingleton<PortalCache>();
 builder.Services.Configure<InstagramOptions>(builder.Configuration.GetSection("Instagram"));
 builder.Services.AddHttpClient<InstagramFeedService>(client =>
 {

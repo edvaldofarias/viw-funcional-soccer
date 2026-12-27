@@ -9,6 +9,40 @@ namespace Viw.Mvc.Tests;
 
 public sealed class PortalTests
 {
+    [Theory]
+    [InlineData(null, "TCP=2; HTTPS=0; TCP_ERROR=0")]
+    [InlineData("GET", "TCP=0; HTTPS=2; TCP_ERROR=1")]
+    [InlineData("SET", "TCP=1; HTTPS=1; TCP_ERROR=1")]
+    public async Task Tcp_miss_uses_https_only_on_transport_failure(string? fail, string expected)
+    {
+        var rest = new TestUpstash();
+        await using var fixture = new PortalFixture { Tcp = new TestTcp(fail), Upstash = rest };
+        using var client = fixture.CreateClient();
+        using var first = await client.GetAsync("/campeonatos");
+        first.EnsureSuccessStatusCode();
+        first.Headers.GetValues("X-Viw-Transport").Single().ShouldBe(expected);
+        first.Headers.GetValues("X-Viw-Cache").Single().ShouldContain("MISS=1; ERROR=0");
+        using var second = await client.GetAsync("/campeonatos");
+        second.Headers.GetValues("X-Viw-Cache").Single().ShouldContain("L1=1");
+        second.Headers.GetValues("X-Viw-Transport").Single().ShouldBe("TCP=0; HTTPS=0; TCP_ERROR=0");
+        if (fail is not null)
+        {
+            await using var other = new PortalFixture { Upstash = rest };
+            using var restClient = other.CreateClient();
+            using var response = await restClient.GetAsync("/campeonatos");
+            response.Headers.GetValues("X-Viw-Cache").Single().ShouldContain("L2=1");
+        }
+    }
+
+    private sealed class TestTcp(string? fail) : IPortalStore
+    {
+        public Task<byte[]?> GetAsync(string key, CancellationToken ct) =>
+            fail == "GET" ? throw new TimeoutException() : Task.FromResult<byte[]?>(null);
+
+        public Task SetAsync(string key, byte[] data, TimeSpan ttl, CancellationToken ct) =>
+            fail == "SET" ? throw new StackExchange.Redis.RedisServerException("NOPERM") : Task.CompletedTask;
+    }
+
     [Fact]
     public async Task Rest_cache_writes_with_expiration_then_serves_the_next_request()
     {
@@ -64,7 +98,7 @@ public sealed class PortalTests
     private sealed class TestUpstash(string? fail = null) : HttpMessageHandler
     {
         public int Reads;
-        private readonly Dictionary<string, string> values = [];
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> values = new();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -93,7 +127,7 @@ public sealed class PortalTests
     [InlineData("/wiki")]
     public async Task Public_pages_reuse_catalog_reads(string path)
     {
-        await using var fixture = new PortalFixture { UseCache = true };
+        await using var fixture = new PortalFixture { Upstash = new TestUpstash() };
         using var client = fixture.CreateClient();
         await client.GetStringAsync(path);
         fixture.Api.Requests.ShouldContain(url => url.StartsWith("/api/v1/championships") || url.StartsWith("/api/v1/players"));
@@ -105,7 +139,7 @@ public sealed class PortalTests
     [Fact]
     public async Task Wiki_retries_invalid_json_and_separates_searches()
     {
-        await using var fixture = new PortalFixture { UseCache = true };
+        await using var fixture = new PortalFixture { Upstash = new TestUpstash() };
         using var client = fixture.CreateClient();
         fixture.Api.Malformed = true;
         using var failed = await client.GetAsync("/wiki?busca=leo");

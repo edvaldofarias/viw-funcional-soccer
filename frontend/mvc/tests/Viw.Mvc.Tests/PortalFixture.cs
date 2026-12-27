@@ -18,12 +18,12 @@ internal sealed class PortalFixture : WebApplicationFactory<Program>
     public string? InstagramToken { get; set; }
     public bool Indexing { get; set; } = true;
     public bool UseR2 { get; init; }
-    public bool UseCache { get; init; }
+    public IPortalStore? Tcp { get; init; }
     public HttpMessageHandler? Upstash { get; init; }
     protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseEnvironment("Development")
         .UseSetting("UPSTASH_REDIS_REST_URL", Upstash is null ? "" : "https://test.upstash.io")
         .UseSetting("UPSTASH_REDIS_REST_TOKEN", Upstash is null ? "" : "test-token")
-        .UseSetting("ConnectionStrings:Redis", "")
+        .UseSetting("ConnectionStrings:Redis", Tcp is null ? "" : "test.upstash.io:6379,ssl=True")
         .ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ViwApi:BaseUrl"] = "http://api.test/",
@@ -35,12 +35,7 @@ internal sealed class PortalFixture : WebApplicationFactory<Program>
         {
             if (Upstash is not null)
                 services.AddHttpClient("upstash").ConfigurePrimaryHttpMessageHandler(() => Upstash);
-            if (UseCache)
-            {
-                services.AddDistributedMemoryCache();
-                services.AddSingleton<IPortalStore, RedisStore>();
-                services.AddSingleton<PortalCache>();
-            }
+            if (Tcp is not null) services.AddSingleton(Tcp);
             services.AddHttpClient<ViwApiClient>().ConfigurePrimaryHttpMessageHandler(() => Api);
             services.AddHttpClient("visits").ConfigurePrimaryHttpMessageHandler(() => Api);
             services.AddHttpClient<InstagramFeedService>().ConfigurePrimaryHttpMessageHandler(() => Instagram);

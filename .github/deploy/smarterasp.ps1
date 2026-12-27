@@ -31,6 +31,16 @@ if ($env:UPSTASH_REDIS_REST_URL -or $env:UPSTASH_REDIS_REST_TOKEN) {
 foreach ($key in $required) {
     if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($key))) { throw "Configure $key." }
 }
+if ($env:VIW_REDIS) {
+    $endpoint = $env:VIW_REDIS.Split(',')[0]
+    if ($endpoint -notmatch '^[a-z0-9-]+\.upstash\.io:\d+$' -or
+        $env:VIW_REDIS -notmatch ',ssl=true(,|$)' -or $env:VIW_REDIS -notmatch ',password=[^,]+') {
+        throw 'Confira VIW_REDIS: use host:porta,user=default,password=SENHA,ssl=True.'
+    }
+    if ($env:UPSTASH_REDIS_REST_URL -and $endpoint.Split(':')[0] -ne ([uri]$env:UPSTASH_REDIS_REST_URL).Host) {
+        throw 'TCP e REST devem apontar para o mesmo banco Upstash.'
+    }
+}
 if ($env:VIW_VISITS_KEY -and $env:VIW_VISITS_KEY.Length -lt 32) { throw 'VIW_VISITS_KEY exige pelo menos 32 caracteres.' }
 if ($env:VIW_MONITORING_API_KEY -and ($env:VIW_MONITORING_API_KEY.Length -lt 32 -or $env:VIW_MONITORING_API_KEY.Length -gt 512)) {
     throw 'VIW_MONITORING_API_KEY exige entre 32 e 512 caracteres.'
@@ -75,6 +85,7 @@ if ($env:MEDIA_DRIVER -ceq 'R2') {
 Set-IisEnvironment "$root\api\web.config" $apiSettings
 Set-IisEnvironment "$root\mvc\web.config" @{
     ViwApi__BaseUrl = "$api/"
+    ConnectionStrings__Redis = $env:VIW_REDIS
     UPSTASH_REDIS_REST_URL = $env:UPSTASH_REDIS_REST_URL
     UPSTASH_REDIS_REST_TOKEN = $env:UPSTASH_REDIS_REST_TOKEN
     Site__PublicBaseUrl = "$public/"

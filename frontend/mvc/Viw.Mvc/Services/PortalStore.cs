@@ -1,38 +1,69 @@
 using System.Text;
 using System.Text.Json;
-using Microsoft.Extensions.Caching.Distributed;
+using StackExchange.Redis;
 
 namespace Viw.Mvc.Services;
 
 public interface IPortalStore
 {
+    // Preserva as entradas JSON já gravadas por HTTPS ao alternar o transporte.
+    const string Prefix = "viw:mvc:v2:rest:";
     Task<byte[]?> GetAsync(string key, CancellationToken ct);
     Task SetAsync(string key, byte[] data, TimeSpan ttl, CancellationToken ct);
 }
 
-public sealed class RedisStore(IDistributedCache cache) : IPortalStore
+public sealed class RedisStore(ConfigurationOptions options) : IPortalStore, IAsyncDisposable
 {
-    public Task<byte[]?> GetAsync(string key, CancellationToken ct) => cache.GetAsync(key, ct);
+    private readonly object sync = new();
+    private Task<ConnectionMultiplexer>? connection;
 
-    public Task SetAsync(string key, byte[] data, TimeSpan ttl, CancellationToken ct) =>
-        cache.SetAsync(key, data, new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = ttl }, ct);
+    private async Task<IDatabase> DatabaseAsync(CancellationToken ct)
+    {
+        Task<ConnectionMultiplexer> pending;
+        lock (sync)
+        {
+            if (connection is null or { IsFaulted: true } or { IsCanceled: true })
+                connection = ConnectionMultiplexer.ConnectAsync(options);
+            pending = connection;
+        }
+        return (await pending.WaitAsync(ct)).GetDatabase();
+    }
+
+    public async Task<byte[]?> GetAsync(string key, CancellationToken ct)
+    {
+        var db = await DatabaseAsync(ct);
+        return (byte[]?)await db.StringGetAsync(IPortalStore.Prefix + key).WaitAsync(ct);
+    }
+
+    public async Task SetAsync(string key, byte[] data, TimeSpan ttl, CancellationToken ct)
+    {
+        var db = await DatabaseAsync(ct);
+        if (!await db.StringSetAsync(IPortalStore.Prefix + key, data, ttl).WaitAsync(ct))
+            throw new InvalidDataException("Redis não confirmou a gravação.");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (connection is not null)
+        {
+            await ((Task)connection).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (connection.IsCompletedSuccessfully) await (await connection).DisposeAsync();
+        }
+    }
 }
 
 public sealed class UpstashStore(IHttpClientFactory clients) : IPortalStore
 {
-    // IDistributedCache usa hashes Redis; o REST usa strings em um prefixo distinto.
-    private const string Prefix = "viw:mvc:v2:rest:";
-
     public async Task<byte[]?> GetAsync(string key, CancellationToken ct)
     {
-        var result = await ExecuteAsync(["GET", Prefix + key], ct);
+        var result = await ExecuteAsync(["GET", IPortalStore.Prefix + key], ct);
         return result is null ? null : Encoding.UTF8.GetBytes(result);
     }
 
     public async Task SetAsync(string key, byte[] data, TimeSpan ttl, CancellationToken ct)
     {
         var seconds = ((int)ttl.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (await ExecuteAsync(["SET", Prefix + key, Encoding.UTF8.GetString(data), "EX", seconds], ct) != "OK")
+        if (await ExecuteAsync(["SET", IPortalStore.Prefix + key, Encoding.UTF8.GetString(data), "EX", seconds], ct) != "OK")
             throw new InvalidDataException("Upstash não confirmou a gravação.");
     }
 

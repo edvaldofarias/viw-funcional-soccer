@@ -6,7 +6,8 @@ using StackExchange.Redis;
 
 namespace Viw.Mvc.Services;
 
-public sealed class PortalCache(IHttpContextAccessor context, ILogger<PortalCache> logger, IPortalStore cache) : IDisposable
+public sealed class PortalCache(IHttpContextAccessor context, ILogger<PortalCache> logger, IPortalStore cache,
+    UpstashStore? https = null) : IDisposable
 {
     private static readonly TimeSpan Expiration = TimeSpan.FromHours(1);
     private static readonly TimeSpan LocalExpiration = TimeSpan.FromMinutes(15);
@@ -17,8 +18,10 @@ public sealed class PortalCache(IHttpContextAccessor context, ILogger<PortalCach
     private sealed class Counts
     {
         public int Local, Redis, Misses, Errors, Bypasses;
+        public int Tcp, Https, TcpErrors;
     }
     private long retryAfter;
+    private long retryTcpAfter;
 
     public static Task TrackAsync(HttpContext http, RequestDelegate next)
     {
@@ -31,6 +34,8 @@ public sealed class PortalCache(IHttpContextAccessor context, ILogger<PortalCach
             {
                 http.Response.Headers["X-Viw-Cache"] =
                     $"HIT={counts.Local + counts.Redis}; MISS={counts.Misses}; ERROR={counts.Errors}; BYPASS={counts.Bypasses}; L1={counts.Local}; L2={counts.Redis}";
+                http.Response.Headers["X-Viw-Transport"] =
+                    $"TCP={counts.Tcp}; HTTPS={counts.Https}; TCP_ERROR={counts.TcpErrors}";
                 return Task.CompletedTask;
             });
         }
@@ -91,7 +96,7 @@ public sealed class PortalCache(IHttpContextAccessor context, ILogger<PortalCach
         byte[]? bytes;
         try
         {
-            bytes = await cache.GetAsync(key, ct);
+            bytes = await ExecuteAsync(store => store.GetAsync(key, ct), counts, "GET", ct);
         }
         catch (Exception ex) when (IsStoreError(ex, ct))
         {
@@ -125,7 +130,11 @@ public sealed class PortalCache(IHttpContextAccessor context, ILogger<PortalCach
         bytes = JsonSerializer.SerializeToUtf8Bytes(new Entry<T>(expiresAt, value), JsonSerializerOptions.Web);
         try
         {
-            await cache.SetAsync(key, bytes, Expiration, ct);
+            await ExecuteAsync(async store =>
+            {
+                await store.SetAsync(key, bytes, Expiration, ct);
+                return true;
+            }, counts, "SET", ct);
             Remember(key, bytes, expiresAt);
         }
         catch (Exception ex) when (IsStoreError(ex, ct))
@@ -133,6 +142,29 @@ public sealed class PortalCache(IHttpContextAccessor context, ILogger<PortalCach
             Suspend(ex, counts, "SET");
         }
         return value;
+    }
+
+    private async Task<TResult> ExecuteAsync<TResult>(Func<IPortalStore, Task<TResult>> execute,
+        Counts counts, string operation, CancellationToken ct)
+    {
+        if (cache != https && (https is null || Environment.TickCount64 >= Volatile.Read(ref retryTcpAfter)))
+        {
+            try
+            {
+                var result = await execute(cache);
+                Interlocked.Increment(ref counts.Tcp);
+                return result;
+            }
+            catch (Exception ex) when (https is not null && IsStoreError(ex, ct))
+            {
+                Interlocked.Increment(ref counts.TcpErrors);
+                Volatile.Write(ref retryTcpAfter, Environment.TickCount64 + 30000);
+                logger.LogWarning("Falha TCP em {Operation}: {Error} ({Reason}). Usando HTTPS por 30 segundos.",
+                    operation, ex.GetType().Name, (ex as RedisConnectionException)?.FailureType);
+            }
+        }
+        Interlocked.Increment(ref counts.Https);
+        return await execute(https!);
     }
 
     public void Dispose()
@@ -150,6 +182,6 @@ public sealed class PortalCache(IHttpContextAccessor context, ILogger<PortalCach
         Interlocked.Increment(ref counts.Errors);
         Volatile.Write(ref retryAfter, Environment.TickCount64 + 30000);
         logger.LogWarning("Falha em {Provider} {Operation}: {Error}, HTTP {Status}. Cache suspenso por 30 segundos.",
-            cache.GetType().Name, operation, ex.GetType().Name, (ex as HttpRequestException)?.StatusCode);
+            (https ?? cache).GetType().Name, operation, ex.GetType().Name, (ex as HttpRequestException)?.StatusCode);
     }
 }

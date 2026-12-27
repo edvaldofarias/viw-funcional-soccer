@@ -4196,6 +4196,7 @@ body img.is-loading {
 .wiki-layout .wiki-gallery figure {
   border-color: #c8ccd1;
 }
+.wiki-layout .wiki-career > article:only-child,
 .wiki-layout .wiki-gallery figure:only-child {
   width: min(100%, 300px);
   justify-self: center;

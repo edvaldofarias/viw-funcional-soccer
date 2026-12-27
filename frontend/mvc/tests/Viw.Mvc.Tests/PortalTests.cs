@@ -12,16 +12,38 @@ public sealed class PortalTests
     [Fact]
     public async Task Rest_cache_writes_with_expiration_then_serves_the_next_request()
     {
-        await using var fixture = new PortalFixture { Upstash = new TestUpstash() };
+        var store = new TestUpstash();
+        await using var fixture = new PortalFixture { Upstash = store };
         using var client = fixture.CreateClient();
         using var first = await client.GetAsync("/campeonatos");
         first.EnsureSuccessStatusCode();
-        first.Headers.GetValues("X-Viw-Cache").Single().ShouldBe("HIT=0; MISS=1; ERROR=0; BYPASS=0");
+        first.Headers.GetValues("X-Viw-Cache").Single().ShouldBe("HIT=0; MISS=1; ERROR=0; BYPASS=0; L1=0; L2=0");
         fixture.Api.Requests.Clear();
         using var second = await client.GetAsync("/campeonatos");
         second.EnsureSuccessStatusCode();
-        second.Headers.GetValues("X-Viw-Cache").Single().ShouldBe("HIT=1; MISS=0; ERROR=0; BYPASS=0");
+        second.Headers.GetValues("X-Viw-Cache").Single().ShouldBe("HIT=1; MISS=0; ERROR=0; BYPASS=0; L1=1; L2=0");
+        store.Reads.ShouldBe(1);
         fixture.Api.Requests.ShouldNotContain(url => url.StartsWith("/api/v1/championships"));
+
+        await using var other = new PortalFixture { Upstash = store };
+        using var otherClient = other.CreateClient();
+        using var third = await otherClient.GetAsync("/campeonatos");
+        third.EnsureSuccessStatusCode();
+        third.Headers.GetValues("X-Viw-Cache").Single().ShouldContain("L1=0; L2=1");
+        await otherClient.GetStringAsync("/campeonatos");
+        store.Reads.ShouldBe(2);
+        other.Api.Requests.ShouldNotContain(url => url.StartsWith("/api/v1/championships"));
+    }
+
+    [Fact]
+    public async Task Concurrent_cold_requests_share_the_same_load()
+    {
+        var store = new TestUpstash();
+        await using var fixture = new PortalFixture { Upstash = store };
+        using var client = fixture.CreateClient();
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => client.GetStringAsync("/campeonatos")));
+        store.Reads.ShouldBe(1);
+        fixture.Api.Requests.Count(url => url.StartsWith("/api/v1/championships")).ShouldBe(1);
     }
 
     [Theory]
@@ -41,6 +63,7 @@ public sealed class PortalTests
 
     private sealed class TestUpstash(string? fail = null) : HttpMessageHandler
     {
+        public int Reads;
         private readonly Dictionary<string, string> values = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -51,7 +74,10 @@ public sealed class PortalTests
             var command = (await request.Content!.ReadFromJsonAsync<string[]>(ct))!;
             if (command[0] == fail) return new(HttpStatusCode.Unauthorized);
             if (command[0] == "GET")
+            {
+                Interlocked.Increment(ref Reads);
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { result = values.GetValueOrDefault(command[1]) }) };
+            }
             command[0].ShouldBe("SET");
             command[3].ShouldBe("EX");
             command[4].ShouldBe("3600");

@@ -82,7 +82,7 @@ else if (!string.IsNullOrWhiteSpace(redis))
     builder.Services.AddStackExchangeRedisCache(options =>
     {
         options.ConfigurationOptions = configuration;
-        options.InstanceName = "viw:mvc:v1:";
+        options.InstanceName = "viw:mvc:v2:";
     });
 }
 builder.Services.Configure<InstagramOptions>(builder.Configuration.GetSection("Instagram"));

@@ -1,16 +1,22 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Caching.Memory;
 using StackExchange.Redis;
 
 namespace Viw.Mvc.Services;
 
-public sealed class PortalCache(IHttpContextAccessor context, ILogger<PortalCache> logger, IPortalStore cache)
+public sealed class PortalCache(IHttpContextAccessor context, ILogger<PortalCache> logger, IPortalStore cache) : IDisposable
 {
     private static readonly TimeSpan Expiration = TimeSpan.FromHours(1);
+    private static readonly TimeSpan LocalExpiration = TimeSpan.FromMinutes(15);
+    private readonly MemoryCache memory = new(new MemoryCacheOptions { SizeLimit = 32 * 1024 * 1024 });
+    // Mantém o número de travas limitado mesmo com buscas de alta cardinalidade.
+    private readonly SemaphoreSlim[] gates = Enumerable.Range(0, 256).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+    private sealed record Entry<T>(DateTimeOffset ExpiresAt, T Value);
     private sealed class Counts
     {
-        public int Hits, Misses, Errors, Bypasses;
+        public int Local, Redis, Misses, Errors, Bypasses;
     }
     private long retryAfter;
 
@@ -24,7 +30,7 @@ public sealed class PortalCache(IHttpContextAccessor context, ILogger<PortalCach
             http.Response.OnStarting(() =>
             {
                 http.Response.Headers["X-Viw-Cache"] =
-                    $"HIT={counts.Hits}; MISS={counts.Misses}; ERROR={counts.Errors}; BYPASS={counts.Bypasses}";
+                    $"HIT={counts.Local + counts.Redis}; MISS={counts.Misses}; ERROR={counts.Errors}; BYPASS={counts.Bypasses}; L1={counts.Local}; L2={counts.Redis}";
                 return Task.CompletedTask;
             });
         }
@@ -39,12 +45,49 @@ public sealed class PortalCache(IHttpContextAccessor context, ILogger<PortalCach
               uri.AbsolutePath.Contains("/api/v1/players", StringComparison.Ordinal)))
             return await fetch();
 
+        var digest = SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri));
+        var key = Convert.ToHexString(digest);
+        if (memory.TryGetValue(key, out byte[]? local) && local is not null)
+            return ReadLocal<T>(local, counts);
+
+        var gate = gates[digest[0]];
+        await gate.WaitAsync(ct);
+        try
+        {
+            if (memory.TryGetValue(key, out local) && local is not null)
+                return ReadLocal<T>(local, counts);
+            return await LoadAsync(key, fetch, counts, ct);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private static T ReadLocal<T>(byte[] bytes, Counts counts) where T : class
+    {
+        Interlocked.Increment(ref counts.Local);
+        return JsonSerializer.Deserialize<Entry<T>>(bytes, JsonSerializerOptions.Web)?.Value
+            ?? throw new JsonException("Entrada local inválida.");
+    }
+
+    private void Remember(string key, byte[] bytes, DateTimeOffset expiresAt)
+    {
+        var limit = DateTimeOffset.UtcNow + LocalExpiration;
+        memory.Set(key, bytes, new MemoryCacheEntryOptions
+        {
+            AbsoluteExpiration = expiresAt < limit ? expiresAt : limit,
+            Size = bytes.Length + 256L
+        });
+    }
+
+    private async Task<T?> LoadAsync<T>(string key, Func<Task<T?>> fetch, Counts counts, CancellationToken ct) where T : class
+    {
         if (Environment.TickCount64 < Volatile.Read(ref retryAfter))
         {
             Interlocked.Increment(ref counts.Bypasses);
             return await fetch();
         }
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsoluteUri)));
         byte[]? bytes;
         try
         {
@@ -59,10 +102,14 @@ public sealed class PortalCache(IHttpContextAccessor context, ILogger<PortalCach
         {
             try
             {
-                var cached = JsonSerializer.Deserialize<T>(bytes, JsonSerializerOptions.Web)
-                    ?? throw new JsonException("Entrada de cache nula.");
-                Interlocked.Increment(ref counts.Hits);
-                return cached;
+                var entry = JsonSerializer.Deserialize<Entry<T>>(bytes, JsonSerializerOptions.Web);
+                if (entry?.Value is null) throw new JsonException("Entrada de cache nula.");
+                if (entry.ExpiresAt > DateTimeOffset.UtcNow)
+                {
+                    Remember(key, bytes, entry.ExpiresAt);
+                    Interlocked.Increment(ref counts.Redis);
+                    return entry.Value;
+                }
             }
             catch (JsonException)
             {
@@ -74,15 +121,24 @@ public sealed class PortalCache(IHttpContextAccessor context, ILogger<PortalCach
         Interlocked.Increment(ref counts.Misses);
         var value = await fetch();
         if (value is null) return null;
+        var expiresAt = DateTimeOffset.UtcNow + Expiration;
+        bytes = JsonSerializer.SerializeToUtf8Bytes(new Entry<T>(expiresAt, value), JsonSerializerOptions.Web);
         try
         {
-            await cache.SetAsync(key, JsonSerializer.SerializeToUtf8Bytes(value, JsonSerializerOptions.Web), Expiration, ct);
+            await cache.SetAsync(key, bytes, Expiration, ct);
+            Remember(key, bytes, expiresAt);
         }
         catch (Exception ex) when (IsStoreError(ex, ct))
         {
             Suspend(ex, counts, "SET");
         }
         return value;
+    }
+
+    public void Dispose()
+    {
+        memory.Dispose();
+        foreach (var gate in gates) gate.Dispose();
     }
 
     private static bool IsStoreError(Exception ex, CancellationToken ct) =>

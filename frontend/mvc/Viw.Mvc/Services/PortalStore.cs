@@ -21,7 +21,7 @@ public sealed class RedisStore(IDistributedCache cache) : IPortalStore
 public sealed class UpstashStore(IHttpClientFactory clients) : IPortalStore
 {
     // IDistributedCache usa hashes Redis; o REST usa strings em um prefixo distinto.
-    private const string Prefix = "viw:mvc:v1:rest:";
+    private const string Prefix = "viw:mvc:v2:rest:";
 
     public async Task<byte[]?> GetAsync(string key, CancellationToken ct)
     {

@@ -38,6 +38,9 @@ Em **Settings → Environments → production**, permitir somente a branch `main
 | Secret | `Media__AccessKeyId`, `Media__SecretAccessKey` | Obrigatórios para `R2`. Somente API |
 | Variable | `VIW_GOOGLE_CLIENT_ID` | Login Google no MVC. Configurar junto com `VIW_GOOGLE_CLIENT_SECRET` e `VIW_VISITS_KEY` |
 | Secret | `VIW_GOOGLE_CLIENT_SECRET`, `VIW_INSTAGRAM_ACCESS_TOKEN` | Integrações opcionais do MVC. Instagram independe do Google |
+| Variable | `GRAFANA_OTLP_ENDPOINT` | Opcional. Endpoint OTLP da stack, por exemplo `https://otlp-gateway-prod-sa-east-1.grafana.net/otlp`. Somente API |
+| Variable | `GRAFANA_OTLP_INSTANCE_ID` | Instance ID numérico exibido em **Configure OpenTelemetry**. Obrigatório com o endpoint |
+| Secret | `GRAFANA_OTLP_TOKEN` | Token de Access Policy somente com `logs:write`, `metrics:write` e `traces:write`. Obrigatório com o endpoint |
 
 Em **Settings → Secrets and variables → Actions → Variables**, definir a variável **do repositório** `DEPLOY_ENABLED=true` somente depois de revisar os destinos, as migrations e o backup. O GitHub avalia a condição antes de carregar o ambiente. A alteração da variável não dispara o deploy: o próximo push na `main` com o workflow atualizado inicia a validação. Para impedir novas publicações, usar `false`.
 
@@ -73,5 +76,34 @@ Durante a transferência da API e do MVC, `app_offline.htm` pausa a aplicação.
 ## Operação
 
 Monitorar falhas repetidas, tarefas abandonadas, atraso de atualização, concorrência e consumo de storage. Manter backups de banco e mídia com restauração testada. Separar detalhes operacionais autenticados de health checks públicos mínimos.
+
+### Disponibilidade com Grafana Cloud
+
+O Grafana Cloud chama os mesmos endereços públicos que o pipeline verifica após publicar. Os checks sintéticos não precisam de agente no IIS nem de variáveis no GitHub. Use o valor existente de `VIW_DOMAIN` para montar as URLs.
+
+1. Crie a conta no [Grafana Cloud](https://grafana.com/auth/sign-up/create-user/) e abra a stack. Confira a franquia do plano antes de agendar os checks.
+2. Em **Testing & synthetics → Synthetics → Create new check**, escolha **API Endpoint → HTTP**. Crie um check separado para cada destino:
+
+   | Nome | URL HTTPS (substitua `SEU_DOMINIO`) | O que verifica |
+   | --- | --- | --- |
+   | `viw-mvc-live` | `https://SEU_DOMINIO/health/live` | O processo do portal responde. |
+   | `viw-api-ready` | `https://api.SEU_DOMINIO/health/ready` | A API responde e o check de prontidão do SQL Server passa. |
+   | `viw-admin-web` | `https://admin.SEU_DOMINIO/players` | O IIS serve a rota do Angular. Não testa login nem chamadas à API. |
+
+3. Use `GET`, exija status 2xx, marque **Fail if SSL is not present** e use timeout de 10 segundos. Use a sonda de São Paulo com intervalo de 5 minutos. Execute **Test** antes de salvar.
+4. Se habilitar alertas, configure um contato e confirme a entrega. Considere a pausa do MVC e da API durante o deploy ao definir quantas falhas consecutivas devem gerar uma notificação.
+
+### Logs, traces e métricas da API
+
+A API envia telemetria por OpenTelemetry (OTLP) somente quando `OTEL_EXPORTER_OTLP_ENDPOINT` existe. Sem essa configuração, desenvolvimento, testes e Compose não mudam. O MVC e o Worker não são instrumentados.
+
+1. Na stack, abra **Connections → OpenTelemetry (OTLP)** ou **Configure OpenTelemetry**. Copie o endpoint e o Instance ID. Gere um token de Access Policy somente com escrita de logs, métricas e traces.
+2. Cadastre `GRAFANA_OTLP_ENDPOINT`, `GRAFANA_OTLP_INSTANCE_ID` e `GRAFANA_OTLP_TOKEN` em `production`. O script de deploy valida os três juntos, monta `OTEL_EXPORTER_OTLP_HEADERS` com autenticação Basic e grava as variáveis `OTEL_*` somente no `web.config` da API.
+3. Após o deploy, confira em **Explore**:
+   - Logs (Loki): `{service_name="viw-api"}`. Inclui mensagem formatada, escopos e exceções do `ILogger`.
+   - Traces (Tempo): requisições HTTP com spans filhos do SQL Server. `db.query.text` contém o SQL parametrizado do EF Core, sem valores dos parâmetros. `/health` não gera traces.
+   - Métricas (Prometheus): duração HTTP, `db.client.operation.duration`, chamadas `HttpClient` e runtime .NET.
+
+Não ative `OTEL_DOTNET_EXPERIMENTAL_SQLCLIENT_ENABLE_TRACE_DB_QUERY_PARAMETERS`: ela envia valores de parâmetros, que podem conter dados pessoais. Para desativar a telemetria, remova as três configurações e publique novamente.
 
 Preservar o site La Liga existente durante o desenvolvimento desta plataforma. Migração de dados e domínio exige plano próprio; não substituir produção como efeito colateral de preparar o repositório.

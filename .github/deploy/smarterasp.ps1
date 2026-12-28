@@ -28,6 +28,14 @@ if ($env:UPSTASH_REDIS_REST_URL -or $env:UPSTASH_REDIS_REST_TOKEN) {
         throw 'UPSTASH_REDIS_REST_URL deve ser a origem HTTPS do banco Upstash.'
     }
 }
+$grafana = $env:GRAFANA_OTLP_ENDPOINT -or $env:GRAFANA_OTLP_INSTANCE_ID -or $env:GRAFANA_OTLP_TOKEN
+if ($grafana) {
+    $required += 'GRAFANA_OTLP_ENDPOINT','GRAFANA_OTLP_INSTANCE_ID','GRAFANA_OTLP_TOKEN'
+    if ($env:GRAFANA_OTLP_ENDPOINT -notmatch '^https://otlp-gateway-[a-z0-9-]+\.grafana\.net/otlp/?$') {
+        throw 'GRAFANA_OTLP_ENDPOINT deve ser https://otlp-gateway-REGIAO.grafana.net/otlp.'
+    }
+    if ($env:GRAFANA_OTLP_INSTANCE_ID -notmatch '^\d+$') { throw 'GRAFANA_OTLP_INSTANCE_ID deve ser numérico.' }
+}
 foreach ($key in $required) {
     if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($key))) { throw "Configure $key." }
 }
@@ -81,6 +89,13 @@ if ($env:MEDIA_DRIVER -ceq 'R2') {
     $apiSettings.Media__R2Endpoint = $env:MEDIA_R2_ENDPOINT
     $apiSettings.Media__AccessKeyId = $env:MEDIA_ACCESS_KEY_ID
     $apiSettings.Media__SecretAccessKey = $env:MEDIA_SECRET_ACCESS_KEY
+}
+if ($grafana) {
+    $credentials = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("$($env:GRAFANA_OTLP_INSTANCE_ID):$($env:GRAFANA_OTLP_TOKEN)"))
+    Write-Output "::add-mask::$credentials"
+    $apiSettings.OTEL_EXPORTER_OTLP_ENDPOINT = $env:GRAFANA_OTLP_ENDPOINT.TrimEnd('/')
+    $apiSettings.OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
+    $apiSettings.OTEL_EXPORTER_OTLP_HEADERS = "Authorization=Basic $credentials"
 }
 Set-IisEnvironment "$root\api\web.config" $apiSettings
 Set-IisEnvironment "$root\mvc\web.config" @{

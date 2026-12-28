@@ -6,9 +6,11 @@ using Viw.Application.Queries;
 using Viw.Infrastructure.Persistence;
 using Viw.Infrastructure.Queries;
 using Viw.WebApi.Errors;
+using Viw.WebApi.Observability;
 using Viw.WebApi.Security;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddViwTelemetry();
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression(options => {
     options.EnableForHttps = true;

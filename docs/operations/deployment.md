@@ -65,13 +65,21 @@ Na carga inicial do VIW, conferir a conclusão do backup na hospedagem e compara
 
 ## Pipeline de publicação
 
-1. O [workflow](../../.github/workflows/ci.yml) exige sucesso da CI. PRs não publicam. O job de produção é serializado e confere se o commit ainda é a ponta da `main`.
+1. O [workflow](../../.github/workflows/ci.yml) executa backend, MVC, Angular e Docker em paralelo. PRs não publicam. Em pushes na `main` com `DEPLOY_ENABLED=true`, o Admin para IIS e o MVC são empacotados sem segredos e reutilizados como artefatos da mesma execução (retenção de um dia). O job de produção exige sucesso de todos os jobs, é serializado e confere se o commit ainda é a ponta da `main`.
 2. Gerar os três pacotes e executar o [script](../../.github/deploy/smarterasp.ps1). Antes de alterar o banco, o FluentFTP autentica as três contas, confere cada pasta de identificação, envia um arquivo temporário de três bytes, verifica o tamanho e o remove. Essa verificação não garante que o IIS liberará arquivos em uso.
 3. Executar `dotnet ef database update` para `ViwDbContext` e depois `AdminIdentityDbContext`. Não há backup automático nem transação única entre os contextos. Revisar mudanças incompatíveis antes do merge: a API anterior ainda pode estar em operação.
 4. Publicar API e conferir `/health/ready` e `/api/admin/session/csrf` com a origem do Admin. Publicar Angular com `index.html` por último e conferir `/players`. Publicar MVC e conferir `/health/live`. A transferência verifica o tamanho de cada arquivo, ignora `.well-known` e símbolos `.pdb` e não espelha exclusões. Revisar arquivos obsoletos periodicamente.
 5. Após o primeiro deploy, conferir login, gravação com CSRF, consulta pública e fotos no navegador. Em caso de falha, verificar os passos já concluídos antes de repetir; não há rollback automático.
 
 Durante a transferência da API e do MVC, `app_offline.htm` pausa a aplicação. Se o envio falhar, o arquivo permanece para evitar iniciar uma versão incompleta. Corrigir a causa e repetir a publicação, ou restaurar o pacote completo antes de retirar `app_offline.htm` manualmente. Rollback do pacote não desfaz migrações automaticamente. Planejar compatibilidade e recuperação dos dados antes de mudanças destrutivas.
+
+O [envio incremental](../../.github/deploy/publish-files.ps1) compara SHA-256 do pacote final, inclusive `web.config`, com `viw-target-<site>/sha256-v1.config` no FTPS. O manifesto guarda caminhos e hashes, não o conteúdo. Sem mudanças, não há pausa nem reenvio; as verificações HTTP continuam. A versão informativa dos binários publicados não inclui o SHA do commit para evitar alterações artificiais. Consulte a execução do Actions para identificar o commit.
+
+O primeiro envio, um manifesto ausente ou uma manutenção interrompida exigem envio completo. O script invalida o manifesto antes de alterar arquivos e só grava o novo após o envio. O manifesto não detecta alterações manuais no servidor. Após restauração externa, divergência ou manifesto corrompido, defina a variável `FORCE_FULL_DEPLOY=true` em `production`, execute novamente o pipeline da ponta da `main` e remova a variável. Se os artefatos expiraram, reexecute todos os jobs.
+
+### Verificação opcional do Web Deploy
+
+Em **Actions → Validate Web Deploy (dry run) → Run workflow**, selecione `main`. O [workflow manual](../../.github/workflows/validate-webdeploy.yml) usa as variáveis `WEBDEPLOY_HOST` (DNS sem porta), `API_SITE`, `ADMIN_SITE`, `MVC_SITE` (nomes IIS) e os secrets `WEBDEPLOY_USER` e `WEBDEPLOY_PASSWORD` de `production`. Simula `contentPath` com um arquivo local de teste, TLS na porta 8172, `-whatif` e `DoNotDeleteRule`. Não publica, não pausa sites, não acessa o banco e não bloqueia o FTPS. Sucesso não comprova permissão de escrita ou substituição de DLLs em uso. Em `ERROR_USER_UNAUTHORIZED`, conferir credenciais e autorização por site com a hospedagem.
 
 ## Operação
 

@@ -21,6 +21,27 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: backend/global.json
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('backend/**/*.csproj', 'backend/**/*.props', 'backend/global.json') }}
+      - run: dotnet restore backend/Viw.FuncionalSoccer.slnx
+      - run: dotnet build backend/Viw.FuncionalSoccer.slnx --configuration Release --no-restore
+      - run: dotnet test backend/Viw.FuncionalSoccer.slnx --configuration Release --no-build
+
+  mvc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: frontend/mvc/global.json
+      - run: dotnet test frontend/mvc/Viw.Frontend.slnx --configuration Release
+
+  admin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: frontend/viw-admin/.nvmrc
@@ -32,17 +53,52 @@ jobs:
         working-directory: frontend/viw-admin
       - run: npm run build
         working-directory: frontend/viw-admin
-      - run: dotnet restore backend/Viw.FuncionalSoccer.slnx
-      - run: dotnet build backend/Viw.FuncionalSoccer.slnx --configuration Release --no-restore
-      - run: dotnet test backend/Viw.FuncionalSoccer.slnx --configuration Release --no-build
-      - run: dotnet test frontend/mvc/Viw.Frontend.slnx --configuration Release
+      - name: Build Admin for IIS
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+        working-directory: frontend/viw-admin
+        run: ./node_modules/.bin/ng build --base-href / --output-path "$RUNNER_TEMP/admin"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+        with:
+          name: admin-iis
+          path: ${{ runner.temp }}/admin/browser
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  docker:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: [applications, tests, mvc-tests]
+    steps:
+      - uses: actions/checkout@v4
       - run: docker compose config --quiet
-      - run: docker compose build webapi mvc worker tests mvc-tests
-      - run: docker compose --profile tests run --rm tests
-      - run: docker compose --profile tests run --rm mvc-tests
+      - if: matrix.target == 'applications'
+        run: docker compose build webapi mvc worker
+      - if: matrix.target != 'applications'
+        run: docker compose --profile tests run --build --rm ${{ matrix.target }}
+
+  package-mvc:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: frontend/mvc/global.json
+      - run: dotnet publish frontend\mvc\Viw.Mvc -c Release -o "$env:RUNNER_TEMP\mvc" /p:UseAppHost=false /p:EnableSourceLink=false /p:IncludeSourceRevisionInInformationalVersion=false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mvc-iis
+          path: ${{ runner.temp }}/mvc
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 1
+          overwrite: true
 
   production:
-    needs: dotnet
+    needs: [dotnet, mvc, admin, docker, package-mvc]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
     environment: production
     runs-on: windows-2022
@@ -56,22 +112,20 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: backend/global.json
-      - uses: actions/setup-node@v4
+      - uses: actions/cache@v4
         with:
-          node-version-file: frontend/viw-admin/.nvmrc
-          cache: npm
-          cache-dependency-path: frontend/viw-admin/package-lock.json
-      - name: Build Admin
-        working-directory: frontend/viw-admin
-        run: |
-          npm ci
-          if ($LASTEXITCODE) { exit 1 }
-          .\node_modules\.bin\ng.cmd build --base-href / --output-path "$env:RUNNER_TEMP\admin"
-      - name: Publish API and MVC
-        run: |
-          dotnet publish backend\src\Viw.WebApi -c Release -o "$env:RUNNER_TEMP\api" /p:UseAppHost=false
-          if ($LASTEXITCODE) { exit 1 }
-          dotnet publish frontend\mvc\Viw.Mvc -c Release -o "$env:RUNNER_TEMP\mvc" /p:UseAppHost=false
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('backend/src/**/*.csproj', 'backend/**/*.props', 'backend/global.json', 'backend/.config/dotnet-tools.json') }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: admin-iis
+          path: ${{ runner.temp }}/admin/browser
+      - uses: actions/download-artifact@v4
+        with:
+          name: mvc-iis
+          path: ${{ runner.temp }}/mvc
+      - name: Publish API
+        run: dotnet publish backend\src\Viw.WebApi -c Release -o "$env:RUNNER_TEMP\api" /p:UseAppHost=false /p:EnableSourceLink=false /p:IncludeSourceRevisionInInformationalVersion=false
       - run: dotnet tool restore
         working-directory: backend
       - name: Prepare FTPS and check main
@@ -82,6 +136,7 @@ jobs:
           if ($LASTEXITCODE -or (git rev-parse FETCH_HEAD) -ne $env:GITHUB_SHA) { throw 'main mudou. Publicação cancelada.' }
       - name: Validate sites, migrate SQL Server and deploy
         env:
+          FORCE_FULL_DEPLOY: ${{ vars.FORCE_FULL_DEPLOY }}
           VIW_DOMAIN: ${{ vars.VIW_DOMAIN }}
           FTPS_HOST: ${{ vars.FTPS_HOST }}
           FTPS_API_USER: ${{ secrets.FTPS_API_USER }}

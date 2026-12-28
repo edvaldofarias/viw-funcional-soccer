@@ -1,9 +1,5 @@
 {
   "servers": {
-    "ngrok": {
-      "type": "http",
-      "url": "https://mcp.ngrok.com/mcp"
-    },
     "smarterasp": {
       "type": "http",
       "url": "https://mcp.site4now.net/mcp",

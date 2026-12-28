@@ -6,6 +6,9 @@ $root = $env:RUNNER_TEMP
 $paths = [ordered]@{ api = "$root\api"; admin = "$root\admin\browser"; mvc = "$root\mvc" }
 
 $required = @('VIW_DOMAIN','FTPS_HOST','VIW_DATABASE','VIW_MIGRATIONS_DATABASE')
+if ($env:FORCE_FULL_DEPLOY -and $env:FORCE_FULL_DEPLOY -notin 'true','false') {
+    throw 'FORCE_FULL_DEPLOY deve ser true ou false.'
+}
 foreach ($key in $paths.Keys) {
     $prefix = 'FTPS_' + $key.ToUpperInvariant()
     $required += "${prefix}_USER","${prefix}_PASSWORD"
@@ -67,7 +70,7 @@ function Set-IisEnvironment($path, $settings) {
     [xml]$xml = Get-Content -LiteralPath $path -Raw
     $hostNode = $xml.SelectSingleNode('//aspNetCore')
     $variables = $hostNode.AppendChild($xml.CreateElement('environmentVariables'))
-    foreach ($key in $settings.Keys) {
+    foreach ($key in ($settings.Keys | Sort-Object)) {
         if ([string]::IsNullOrWhiteSpace($settings[$key])) { continue }
         $item = $variables.AppendChild($xml.CreateElement('environmentVariable'))
         $item.SetAttribute('name', $key)
@@ -118,6 +121,7 @@ Copy-Item "$PSScriptRoot\admin.web.config" "$root\admin\browser\web.config"
 if ($PrepareOnly) { return }
 
 Add-Type -Path "$root\tools\FluentFTP\lib\net8.0\FluentFTP.dll"
+. "$PSScriptRoot\publish-files.ps1"
 
 function Sync-Site($key, [switch]$Preflight) {
     $prefix = 'FTPS_' + $key.ToUpperInvariant()
@@ -148,34 +152,14 @@ function Sync-Site($key, [switch]$Preflight) {
             return
         }
 
-        $sitePath = $paths[$key]
-        $last = if ($key -eq 'admin') { 'index.html' } else { 'web.config' }
-        $files = Get-ChildItem -LiteralPath $sitePath -File -Recurse -Force |
-            Where-Object { $_.Extension -ne '.pdb' -and $_.FullName -notmatch '[\\/]\.well-known[\\/]' -and $_.Name -ne 'app_offline.htm' } |
-            Sort-Object { $_.FullName -eq (Join-Path $sitePath $last) }
-        if (!(Test-Path -LiteralPath (Join-Path $sitePath $last) -PathType Leaf)) { throw "Pacote inválido: $key." }
-        if ($key -ne 'admin') {
-            $message = [Text.Encoding]::UTF8.GetBytes('Atualização em andamento.')
-            if ($client.UploadBytes($message, '/app_offline.htm', 'OverwriteInPlace') -ne 'Success') {
-                throw "Não foi possível pausar $key."
-            }
-            Start-Sleep -Seconds 10
-        }
-        foreach ($file in $files) {
-            $remote = '/' + [IO.Path]::GetRelativePath($sitePath, $file.FullName).Replace('\','/')
-            if ($client.UploadFile($file.FullName, $remote, 'OverwriteInPlace', $true) -ne 'Success' -or
-                $client.GetFileSize($remote) -ne $file.Length) {
-                throw "Transferência incompleta: $key$remote."
-            }
-        }
-        # Não iniciar uma aplicação .NET parcialmente atualizada.
-        if ($key -ne 'admin') { $client.DeleteFile('/app_offline.htm') }
+        Publish-Files $client $key $paths[$key] $marker -Full:($env:FORCE_FULL_DEPLOY -eq 'true')
     } finally {
         $client.Dispose()
     }
 }
 
 foreach ($key in $paths.Keys) { Sync-Site $key -Preflight }
+Write-Host 'SQL Server: verificando migrations.'
 Push-Location "$PSScriptRoot\..\..\backend"
 try {
     $env:ConnectionStrings__ViwDatabase = $env:VIW_MIGRATIONS_DATABASE

@@ -1,0 +1,47 @@
+name: Validate Web Deploy (dry run)
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    environment: production
+    timeout-minutes: 5
+    steps:
+      - name: Simulate IIS sync without changing sites
+        env:
+          WEBDEPLOY_HOST: ${{ vars.WEBDEPLOY_HOST }}
+          WEBDEPLOY_USER: ${{ secrets.WEBDEPLOY_USER }}
+          WEBDEPLOY_PASSWORD: ${{ secrets.WEBDEPLOY_PASSWORD }}
+          API_SITE: ${{ vars.API_SITE }}
+          ADMIN_SITE: ${{ vars.ADMIN_SITE }}
+          MVC_SITE: ${{ vars.MVC_SITE }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $exe = "$env:ProgramFiles\IIS\Microsoft Web Deploy V3\msdeploy.exe"
+          if (!(Test-Path -LiteralPath $exe)) { throw 'MSDeploy não instalado no runner.' }
+          if ($env:WEBDEPLOY_HOST -notmatch '^[a-z0-9-]+(\.[a-z0-9-]+)+$' -or
+              !$env:WEBDEPLOY_USER -or !$env:WEBDEPLOY_PASSWORD) { throw 'Confira a configuração do Web Deploy.' }
+          $sites = [ordered]@{ api = $env:API_SITE; admin = $env:ADMIN_SITE; mvc = $env:MVC_SITE }
+          if (($sites.Values | Sort-Object -Unique).Count -ne 3) { throw 'Destinos IIS devem ser distintos.' }
+          $source = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\preview"
+          Set-Content "$source\viw-preview.txt" 'Teste de simulação'
+          $failed = @()
+          foreach ($key in $sites.Keys) {
+              $site = $sites[$key]
+              if ($site -notmatch '^[a-z0-9_.-]+$') { throw "Destino IIS inválido: $key." }
+              $endpoint = "https://$($env:WEBDEPLOY_HOST):8172/MsDeploy.axd?site=$site"
+              $dest = "-dest:contentPath=$site,computerName='$endpoint',userName='$env:WEBDEPLOY_USER',password='$env:WEBDEPLOY_PASSWORD',authType=Basic"
+              $output = & $exe -verb:sync "-source:contentPath=$source" $dest -whatif -enableRule:DoNotDeleteRule -useChecksum 2>&1
+              if ($LASTEXITCODE) {
+                  $code = [regex]::Match(($output -join "`n"), 'ERROR_[A-Z0-9_]+').Value
+                  Write-Host "::error::Falha na simulação de $key (exit $LASTEXITCODE) $code"
+                  $failed += $key
+              } else {
+                  Write-Host "Simulação concluída: $key."
+              }
+          }
+          if ($failed.Count) { throw "Falha no Web Deploy: $($failed -join ', ')." }

@@ -1,0 +1,31 @@
+{
+	"mcpServers": {
+		"grafana": {
+			"type": "http",
+			"url": "https://mcp.grafana.com/mcp",
+			"tools": [
+				"*"
+			],
+			"headers": {
+				"X-Grafana-URL": "https://peacefulbeech2611.grafana.net"
+			}
+		},
+		"smarterasp": {
+			"type": "http",
+			"url": "https://mcp.site4now.net/mcp",
+			"tools": [
+				"*"
+			],
+			"headers": {
+				"Authorization": "Bearer ${SMARTERASP_API_KEY}"
+			}
+		},
+		"upstash": {
+			"type": "http",
+			"url": "https://mcp.upstash.com/mcp",
+			"tools": [
+				"*"
+			]
+		}
+	}
+}

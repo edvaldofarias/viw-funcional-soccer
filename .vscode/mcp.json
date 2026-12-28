@@ -14,6 +14,13 @@
     "upstash": {
       "type": "http",
       "url": "https://mcp.upstash.com/mcp"
+    },
+    "grafana": {
+      "type": "http",
+      "url": "https://mcp.grafana.com/mcp",
+      "headers": {
+        "X-Grafana-URL": "https://peacefulbeech2611.grafana.net"
+      }
     }
   }
 }

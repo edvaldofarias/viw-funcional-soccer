@@ -28,10 +28,12 @@ function Publish-Files($client, $key, $sitePath, $marker, [switch]$Full) {
     if (!$changes.Count -and $previous.Count -eq $current.Count) { return }
 
     # Uma falha após a primeira escrita deve forçar o reenvio completo, inclusive em rollback.
-    if ($exists) { $client.DeleteFile($manifest) }
     $pause = $key -ne 'admin' -and $changes.Count -gt 0
     if ($pause) {
-        $message = [Text.Encoding]::UTF8.GetBytes('Atualização em andamento.')
+        $message = [IO.File]::ReadAllBytes("$PSScriptRoot\app_offline.htm")
+    }
+    if ($exists) { $client.DeleteFile($manifest) }
+    if ($pause) {
         if ($client.UploadBytes($message, '/app_offline.htm', 'OverwriteInPlace') -ne 'Success') {
             throw "Não foi possível pausar $key."
         }

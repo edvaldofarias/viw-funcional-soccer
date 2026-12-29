@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Atualização em andamento · VIW Funcional Soccer</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      padding: 1rem;
+      background: radial-gradient(ellipse at top, #235947, #102b2c 75%);
+      color: #142c2e;
+      font: 1rem/1.55 system-ui, sans-serif;
+    }
+    main {
+      width: min(100%, 34rem);
+      border-radius: 18px;
+      overflow: hidden;
+      background: #f7f8f5;
+      box-shadow: 0 20px 60px #06181855;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+      padding: 1.25rem clamp(1.25rem, 6vw, 2.5rem);
+      background: #d2f67a;
+      font-weight: 700;
+    }
+    header strong { font: italic 1000 1.75rem/1 system-ui; letter-spacing: -.06em; }
+    header svg { margin-left: auto; width: 4rem; flex-shrink: 0; }
+    section { padding: clamp(1.25rem, 6vw, 2.5rem); }
+    small {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      color: #2d6751;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    small::before { content: ""; border: .3rem solid; border-radius: 50%; }
+    h1 { margin: .75rem 0; font-size: clamp(1.8rem, 6vw, 2.5rem); line-height: 1.1; letter-spacing: -.04em; }
+    p { color: #425957; margin: 1rem 0; }
+    a {
+      display: block;
+      margin-top: 1.5rem;
+      padding: .85rem;
+      border-radius: .75rem;
+      background: #102b2c;
+      color: #fff;
+      text-align: center;
+      text-decoration: none;
+      font-weight: 700;
+    }
+    a:hover { background: #2d6751; }
+    a:focus-visible { outline: 3px solid #2d6751; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <strong>VIW</strong> Funcional Soccer
+      <svg viewBox="0 0 80 52" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <rect x="1" y="1" width="78" height="50" rx="4"/>
+        <path d="M40 1v50M1 13h13v26H1M79 13H66v26h13"/>
+        <circle cx="40" cy="26" r="10"/>
+      </svg>
+    </header>
+    <section>
+      <small>Atualização em andamento</small>
+      <h1>Pausa para manutenção</h1>
+      <p>Estamos instalando uma nova versão do VIW Funcional Soccer. Durante a atualização, esta página fica temporariamente indisponível.</p>
+      <p id="retry-info">Aguarde alguns instantes e tente abrir a página novamente.</p>
+      <a id="retry" href="">Tentar novamente</a>
+    </section>
+  </main>
+  <script>
+    document.getElementById('retry-info').textContent =
+      'Enquanto a manutenção durar, esta página tentará abrir novamente a cada 10 segundos.';
+    setTimeout(() => document.getElementById('retry').click(), 10000);
+  </script>
+</body>
+</html>

@@ -42,6 +42,7 @@
 <partial name="_HistoricalNavigation" model="(ranking, Model.EditionId)" />
 <section class="section section-tight">
     <form class="filter-bar" method="get" action="@filterPath">
+        <input type="hidden" name="pesquisa" value="1" />
         <div class="grow"><label for="busca">Pesquisar</label><input id="busca" name="busca" type="search" maxlength="100" value="@Model.Search" placeholder="Equipe, jogador ou copa" /></div>
         <div><label for="edicao">Campeonato</label><select id="edicao" name="edicao"><option value="">Todas as edições</option>@foreach (var cup in Model.Editions) { <option value="@cup.Id" selected="@(Model.EditionId == cup.Id)">@cup.Name · @cup.Year</option> }</select></div>
         @if (matchRanking || ranking == "vitorias") {

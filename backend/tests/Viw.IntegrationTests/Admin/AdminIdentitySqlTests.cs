@@ -106,6 +106,7 @@ public sealed class AdminIdentitySqlTests
         report.GetProperty("successful").GetInt32().ShouldBe(1);
         report.GetProperty("recent")[0].GetProperty("account").GetString().ShouldBe(user.Email);
         report.GetRawText().ShouldNotContain(password);
+        report.GetProperty("searches").GetArrayLength().ShouldBe(0);
         report.GetProperty("portalBaseUrl").GetString().ShouldBe("https://portal.viw.test");
         for (var i = 1; i <= 5; i++)
         {
@@ -118,12 +119,24 @@ public sealed class AdminIdentitySqlTests
         today.GetProperty("pages").GetArrayLength().ShouldBe(13);
         today.GetProperty("cups").GetArrayLength().ShouldBe(6);
         today.GetProperty("players").GetArrayLength().ShouldBe(6);
+        foreach (var term in new[] { " Léo ", "LÉO", "Reis", " " })
+            (await portal.PostAsJsonAsync("/internal/visits", visit with { Path = "/wiki", SearchTerm = term }))
+                .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await portal.PostAsJsonAsync("/internal/visits", visit with { Path = "/wiki", SearchTerm = new string('a', 101) }))
+            .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         db.Visits.Add(new Visit { Visitor = visit.Visitor, Event = "Portal", Path = "/duas-horas", Device = visit.Device, AtUtc = DateTime.UtcNow.AddHours(-2) });
+        db.Visits.Add(new Visit { Visitor = visit.Visitor, Event = "Portal", Path = "/wiki", Device = visit.Device,
+            AtUtc = DateTime.UtcNow.AddHours(-2), SearchTerm = "termo antigo" });
         await db.SaveChangesAsync();
         var hour = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/admin/visits?minutes=60");
         var threeHours = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/admin/visits?minutes=180");
         hour.GetProperty("pages").EnumerateArray().ShouldNotContain(p => p.GetProperty("name").GetString() == "/duas-horas");
         threeHours.GetProperty("pages").EnumerateArray().ShouldContain(p => p.GetProperty("name").GetString() == "/duas-horas");
+        var searches = hour.GetProperty("searches");
+        searches.EnumerateArray().Select(x => x.GetProperty("name").GetString()).ShouldBe(["léo", "reis"]);
+        searches[0].GetProperty("count").GetInt32().ShouldBe(2);
+        threeHours.GetProperty("searches").EnumerateArray().ShouldContain(x => x.GetProperty("name").GetString() == "termo antigo");
+        hour.GetProperty("recent").EnumerateArray().Any(x => x.TryGetProperty("searchTerm", out _)).ShouldBeFalse();
         hour.GetProperty("recent").EnumerateArray().First(r => r.GetProperty("path").GetString() == "/wiki/jogadores/atleta")
             .GetProperty("playerName").GetString().ShouldBe("Michel");
         (await client.GetAsync("/api/admin/visits?minutes=10")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
@@ -170,14 +183,18 @@ public sealed class AdminIdentitySqlTests
         var migrations=await identity.Database.GetAppliedMigrationsAsync();
         identity.Visits.Add(new Visit { Visitor = Guid.NewGuid(), Event = "Portal", Path = "/campeonatos/copa-a/jogos", Device = "Celular" });
         identity.Visits.Add(new Visit { Visitor = Guid.NewGuid(), Event = "Portal", Path = "/wiki/jogadores/" + database.Data.Player.Slug, Device = "Celular" });
+        identity.Visits.Add(new Visit { Visitor = Guid.NewGuid(), Event = "Portal", Path = "/wiki", Device = "Celular", SearchTerm = "lé o" });
         await identity.SaveChangesAsync();
         var recorder = new VisitRecorder(identity, Microsoft.Extensions.Logging.Abstractions.NullLogger<VisitRecorder>.Instance);
         var controller = new VisitsController(identity, new ConfigurationBuilder().Build(), recorder);
         var report = await controller.Report(new AdminService(database.Context));
         // Assert
         var result = report.ShouldBeOfType<Microsoft.AspNetCore.Mvc.OkObjectResult>();
-        var players = System.Text.Json.JsonSerializer.SerializeToElement(result.Value).GetProperty("players");
-        players[0].GetProperty("Name").GetString().ShouldBe(database.Data.Player.DisplayName);
+        var reportJson = System.Text.Json.JsonSerializer.SerializeToElement(result.Value);
+        reportJson.GetProperty("players")[0].GetProperty("Name").GetString().ShouldBe(database.Data.Player.DisplayName);
+        var search = reportJson.GetProperty("searches").EnumerateArray().Single();
+        search.GetProperty("Name").GetString().ShouldBe("lé o");
+        search.GetProperty("Count").GetInt32().ShouldBe(1);
         migrations.ShouldNotBeEmpty();(await identity.Users.CountAsync()).ShouldBe(0);
         (await database.Context.ChampionshipEditionRecords.CountAsync()).ShouldBe(before);
     }

@@ -9,7 +9,7 @@ describe('Visitas', () => {
   it('abre links públicos e expande cada ranking sem alterar os demais', async () => {
     const rows = Array.from({length:6}, (_, i) => ({name:`copa-${i}`, views:6-i}));
     const get = vi.fn().mockResolvedValue({
-      portalBaseUrl:'https://portal.viw.test', daily:[], recent:[], cups:rows,
+      portalBaseUrl:'https://portal.viw.test', daily:[], recent:[], cups:rows, searches:[],
       pages:rows.map(row => ({...row, name:'/' + row.name})),
       players:rows.map((row, i) => ({...row, name:'Michel', slug:`atleta-${i}`}))
     });
@@ -19,7 +19,8 @@ describe('Visitas', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
-    const cards = Array.from(root.querySelectorAll('.ranking'));
+    expect(root.textContent).toContain('Sem buscas registradas no período.');
+    const cards = Array.from(root.querySelectorAll('.ranking')).slice(1);
     expect(cards.map(card => card.querySelector('a')?.href)).toEqual([
       'https://portal.viw.test/copa-0', 'https://portal.viw.test/campeonatos/copa-0',
       'https://portal.viw.test/wiki/jogadores/atleta-0'
@@ -41,6 +42,7 @@ describe('Visitas', () => {
     const get = vi.fn().mockResolvedValueOnce({
       portalBaseUrl:'https://portal.viw.test',
       active: 1, views: 1, sessions: 1, successful: 0, failed: 0, cups: [], pages: [],
+      searches: [{name:'léo', count:3}, {name:'<b>reis</b>', count:1}],
       players: [{slug:'jogador-1', name:'Michel', views:12}, {slug:'jogador-2', name:'Michel', views:4}],
       daily: [{day:'2026-12-18', views:1, sessions:1}],
       recent: [
@@ -57,6 +59,11 @@ describe('Visitas', () => {
     const root: HTMLElement = fixture.nativeElement;
     expect(get).toHaveBeenCalledWith('admin/visits?minutes=720');
     expect(root.querySelector<HTMLSelectElement>('select')?.value).toBe('minutes=720');
+    const searches = root.querySelector('.breakdown .ranking');
+    expect(searches?.querySelector('h2')?.textContent).toBe('Termos mais buscados');
+    expect(Array.from(searches!.querySelectorAll('.line span'), row => row.textContent)).toEqual(['léo', '<b>reis</b>']);
+    expect(Array.from(searches!.querySelectorAll('.count'), row => row.textContent)).toEqual(['3', '1']);
+    expect(searches?.querySelector('a')).toBeNull();
     const players = root.querySelectorAll('.breakdown section:last-child .line');
     expect(Array.from(players, row => row.querySelector('a')?.textContent)).toEqual(['Michel', 'Michel']);
     expect(Array.from(players, row => row.querySelector('.count')?.textContent)).toEqual(['12', '4']);

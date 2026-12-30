@@ -43,6 +43,7 @@ public sealed class AdminIdentityDbContext(DbContextOptions<AdminIdentityDbConte
         builder.Entity<Visit>(e => {
             e.HasIndex(x => x.AtUtc);
             e.Property(x => x.Path).HasMaxLength(400);
+            e.Property(x => x.SearchTerm).HasMaxLength(100);
             e.Property(x => x.Event).HasMaxLength(24);
             e.Property(x => x.Device).HasMaxLength(64);
             e.Property(x => x.Location).HasMaxLength(100);

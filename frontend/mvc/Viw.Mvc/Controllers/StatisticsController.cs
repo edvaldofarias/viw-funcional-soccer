@@ -24,16 +24,17 @@ public sealed class StatisticsController(ViwApiClient api, SeoService seo) : Por
     [HttpGet("/estatisticas")]
     [HttpGet("/estatisticas/{categoria}")]
     public async Task<IActionResult> Historical(string? categoria, Guid? edicao, [StringLength(100)] string? busca,
-        [RegularExpression("^(primeira-fase|mata-mata)$")] string? fase, CancellationToken ct)
+        [RegularExpression("^(primeira-fase|mata-mata)$")] string? fase, CancellationToken ct, string? pesquisa = null)
     {
+        pesquisa = pesquisa == "1" ? pesquisa : null;
         categoria ??= "campanhas";
         if (categoria == "jogos-cartoes")
-            return RedirectToAction(nameof(Historical), new { categoria = "copas-cartoes", edicao, busca });
+            return RedirectToAction(nameof(Historical), new { categoria = "copas-cartoes", edicao, busca, pesquisa });
         if (categoria == "goleadas-mata-mata")
-            return RedirectToAction(nameof(Historical), new { categoria = "goleadas", edicao, busca, fase = "mata-mata" });
+            return RedirectToAction(nameof(Historical), new { categoria = "goleadas", edicao, busca, fase = "mata-mata", pesquisa });
         if (categoria == "vitorias" && fase is "primeira-fase" or "mata-mata")
             return RedirectToAction(nameof(Historical), new {
-                categoria = fase == "primeira-fase" ? "vitorias-primeira-fase" : "vitorias-segunda-fase", edicao, busca
+                categoria = fase == "primeira-fase" ? "vitorias-primeira-fase" : "vitorias-segunda-fase", edicao, busca, pesquisa
             });
         if (!HistoricalCategories.Contains(categoria, StringComparer.Ordinal)) return Missing();
         busca = string.IsNullOrWhiteSpace(busca) ? null : busca.Trim();

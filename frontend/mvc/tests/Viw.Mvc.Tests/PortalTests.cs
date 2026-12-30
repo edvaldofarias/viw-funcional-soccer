@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
+using Viw.Contracts.Admin;
 using Viw.Contracts.Catalog;
 using Viw.Mvc.Services;
 
@@ -9,6 +12,46 @@ namespace Viw.Mvc.Tests;
 
 public sealed class PortalTests
 {
+    [Fact]
+    public async Task Visit_captures_only_submitted_searches_on_search_pages()
+    {
+        await using var fixture = new PortalFixture();
+        var visits = new VisitCapture();
+        using var factory = fixture.WithWebHostBuilder(web => web.UseSetting("Visits:Key", Guid.NewGuid().ToString("N"))
+            .ConfigureServices(services => services.AddHttpClient("visits").ConfigurePrimaryHttpMessageHandler(() => visits)));
+        using var client = factory.CreateClient();
+        foreach (var (url, expected) in new (string Url, string? Expected)[] {
+            ("/wiki/jogadores?busca=%20L%C3%A9o%20&pesquisa=1", "Léo"),
+            ("/wiki/jogadores?busca=L%C3%A9o", null),
+            ("/wiki?busca=%20&pesquisa=1", null),
+            ("/wiki/jogadores/leo-reis?busca=teste&pesquisa=1", null),
+            ("/estatisticas?busca=Aurora&pesquisa=1", "Aurora")
+        }) {
+            var html = await client.GetStringAsync(url);
+            if (expected != null) html.ShouldContain("name=\"pesquisa\" value=\"1\"");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var visit = await visits.Items.Reader.ReadAsync(timeout.Token);
+            visit.Path.ShouldBe(url.Split('?')[0]);
+            visit.SearchTerm.ShouldBe(expected);
+        }
+    }
+
+    private sealed class VisitCapture : HttpMessageHandler
+    {
+        public System.Threading.Channels.Channel<PortalVisit> Items { get; } =
+            System.Threading.Channels.Channel.CreateUnbounded<PortalVisit>();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (request.RequestUri!.AbsolutePath == $"/internal/players/{FixtureApi.PlayerId:D}/ratings")
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new RatingSummary(0, 0, 0, 0, 0, 0, 0, null)) };
+            request.RequestUri.AbsolutePath.ShouldBe("/internal/visits");
+            var visit = await request.Content!.ReadFromJsonAsync<PortalVisit>(ct);
+            await Items.Writer.WriteAsync(visit.ShouldNotBeNull(), ct);
+            return new(HttpStatusCode.NoContent);
+        }
+    }
+
     [Theory]
     [InlineData(null, "TCP=2; HTTPS=0; TCP_ERROR=0")]
     [InlineData("GET", "TCP=0; HTTPS=2; TCP_ERROR=1")]

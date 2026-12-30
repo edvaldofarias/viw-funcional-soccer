@@ -6,7 +6,8 @@ namespace Viw.Contracts.Admin;
 public sealed record PortalVisit(Guid Visitor,
     [Required, MaxLength(400)] string Path,
     [Required, MaxLength(64)] string Device,
-    [MaxLength(100)] string? Location)
+    [MaxLength(100)] string? Location,
+    [MaxLength(100)] string? SearchTerm = null)
 {
     /// <summary>Conserva somente categorias aproximadas, não o User-Agent original.</summary>
     public static string Describe(string agent)

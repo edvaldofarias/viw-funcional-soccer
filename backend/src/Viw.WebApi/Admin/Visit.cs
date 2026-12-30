@@ -15,6 +15,8 @@ public sealed class Visit
     public required string Event { get; set; }
     /// <summary>Caminho sem parâmetros.</summary>
     public required string Path { get; set; }
+    /// <summary>Termo opcional de pesquisa pública, sem os demais parâmetros da URL.</summary>
+    public string? SearchTerm { get; set; }
     /// <summary>Tipo, sistema e navegador estimados.</summary>
     public required string Device { get; set; }
     /// <summary>Localidade declarada pela borda, quando disponível.</summary>

@@ -24,9 +24,13 @@ public sealed class VisitsController(AdminIdentityDbContext db, IConfiguration c
         if (!IsPortalRequest(config, Request)) return Unauthorized();
         if (visit.Visitor == Guid.Empty || !visit.Path.StartsWith('/') || visit.Path.IndexOfAny(['?', '#']) >= 0)
             return BadRequest();
+        if (visit.SearchTerm?.Any(char.IsControl) == true)
+            return Problem(statusCode: StatusCodes.Status400BadRequest, detail: "O termo de busca contém caracteres de controle.");
+        var term = visit.SearchTerm?.Trim();
         db.Visits.Add(new Visit {
             Event = "Portal", Path = visit.Path, Visitor = visit.Visitor,
-            Device = visit.Device, Location = visit.Location
+            Device = visit.Device, Location = visit.Location,
+            SearchTerm = string.IsNullOrEmpty(term) ? null : term.ToLowerInvariant()
         });
         await db.SaveChangesAsync(ct);
         return NoContent();
@@ -65,6 +69,9 @@ public sealed class VisitsController(AdminIdentityDbContext db, IConfiguration c
         var logins = await events.Where(v => v.Event == "Login" || v.Event == "Login recusado")
             .GroupBy(v => v.Event).Select(g => new { Action = g.Key, Count = g.Count() }).ToListAsync(ct);
         var portal = views.Where(v => v.Event == "Portal");
+        var searches = await portal.Where(v => v.SearchTerm != null).GroupBy(v => v.SearchTerm)
+            .Select(g => new { Name = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count).ThenBy(x => x.Name).Take(50).ToListAsync(ct);
         var pages = await portal.GroupBy(v => v.Path).Select(g => new { Name = g.Key, Views = g.Count() })
             .OrderByDescending(x => x.Views).ThenBy(x => x.Name).ToListAsync(ct);
         const string cupPrefix = "/campeonatos/";
@@ -98,7 +105,7 @@ public sealed class VisitsController(AdminIdentityDbContext db, IConfiguration c
             .ToDictionaryAsync(x => x.Visitor, ct);
         return Ok(new {
             portalBaseUrl = config["Site:PublicBaseUrl"]?.TrimEnd('/'),
-            active, daily, cups, players, pages, views = daily.Sum(x => x.Views),
+            active, daily, cups, players, pages, searches, views = daily.Sum(x => x.Views),
             sessions = await views.Select(v => v.Visitor).Distinct().CountAsync(ct),
             successful = logins.FirstOrDefault(x => x.Action == "Login")?.Count ?? 0,
             failed = logins.FirstOrDefault(x => x.Action == "Login recusado")?.Count ?? 0,

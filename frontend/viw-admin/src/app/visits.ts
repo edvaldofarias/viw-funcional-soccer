@@ -10,6 +10,7 @@ interface Report {
   active: number; views: number; sessions: number; successful: number; failed: number;
   daily: { day: string; views: number; sessions: number }[];
   cups: Ranking[]; players: Ranking[]; pages: Ranking[];
+  searches: { name: string; count: number }[];
   recent: {
     id: number; at: string; first: string; last: string; event: string; path: string; session: string;
     device: string; location: string | null; account: string | null; playerName?: string | null;
@@ -43,6 +44,17 @@ interface Report {
           @for (day of data.daily; track day.day) {
             <div class="line"><b>{{day.day | date:'dd/MM'}}</b> {{day.views}} visualizações · {{day.sessions}} sessões</div>
           } @empty {<p>Sem visitas no período.</p>}
+        </section>
+        <section class="panel ranking"><h2>Termos mais buscados</h2>
+          <div class="rows" [class.expanded]="expanded().searches">
+            @for (item of expanded().searches ? data.searches : data.searches.slice(0, 5); track item.name) {
+              <div class="line"><span>{{item.name}}</span><b class="count">{{item.count}}</b></div>
+            } @empty {<p>Sem buscas registradas no período.</p>}
+          </div>
+          @if (data.searches.length > 5) {
+            <button class="quiet" [attr.aria-expanded]="expanded().searches" aria-label="Alternar termos mais buscados"
+              (click)="toggle('searches')">{{expanded().searches ? 'Ver menos' : 'Ver mais'}} ({{data.searches.length}})</button>
+          }
         </section>
         @for (group of rankings; track group.key) {
           @let rows = data[group.key];
@@ -116,14 +128,14 @@ export class Visits implements OnInit {
     {value:'days=1', label:'Hoje'}, {value:'days=7', label:'Últimos 7 dias'}, {value:'days=30', label:'Últimos 30 dias'}
   ] as const;
   readonly defaultPeriod = 'minutes=720';
-  expanded = signal({pages:false, cups:false, players:false});
+  expanded = signal({pages:false, cups:false, players:false, searches:false});
   report = signal<Report | null>(null);
   busy = signal(false);
   error = signal('');
 
   ngOnInit() { void this.load(this.defaultPeriod); }
 
-  toggle(key: 'pages' | 'cups' | 'players') {
+  toggle(key: 'pages' | 'cups' | 'players' | 'searches') {
     this.expanded.update(state => ({...state, [key]: !state[key]}));
   }
 
@@ -132,7 +144,7 @@ export class Visits implements OnInit {
     this.error.set('');
     try {
       this.report.set(await this.api.get<Report>('admin/visits?' + period));
-      this.expanded.set({pages:false, cups:false, players:false});
+      this.expanded.set({pages:false, cups:false, players:false, searches:false});
     }
     catch (e) { this.report.set(null); this.error.set(message(e)); }
     finally { this.busy.set(false); }

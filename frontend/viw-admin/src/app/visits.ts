@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject, OnInit, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Api, message } from './api';
 import { ViwDataTable } from './data-table';
 
@@ -11,17 +12,19 @@ interface Report {
   cups: Ranking[]; players: Ranking[]; pages: Ranking[];
   recent: {
     id: number; at: string; first: string; last: string; event: string; path: string; session: string;
-    device: string; location: string | null; account: string | null;
+    device: string; location: string | null; account: string | null; playerName?: string | null;
   }[];
 }
 
 @Component({
-  selector: 'viw-visits', imports: [DatePipe, ViwDataTable],
+  selector: 'viw-visits', imports: [DatePipe, RouterLink, ViwDataTable],
   template: `
     <header class="page-header"><div><p class="eyebrow">VIW / MONITORAMENTO</p><h1>Visitas</h1></div></header>
     <div class="toolbar">
       <label>Período<select #period [disabled]="busy()" (change)="load(period.value)">
-        <option value="1">Hoje</option><option value="7" selected>Últimos 7 dias</option><option value="30">Últimos 30 dias</option>
+        @for (option of periods; track option.value) {
+          <option [value]="option.value" [selected]="option.value === defaultPeriod">{{option.label}}</option>
+        }
       </select></label>
       <button [disabled]="busy()" (click)="load(period.value)">{{busy() ? 'Consultando…' : 'Atualizar'}}</button>
     </div>
@@ -72,7 +75,14 @@ interface Report {
               <td>{{row.event}}</td><td>{{row.account || '—'}}</td>
               <td>{{row.session}}<small class="d-block">Entrada: {{row.first | date:'dd/MM HH:mm':'-0300'}}</small>
                 <small class="d-block">Última: {{row.last | date:'dd/MM HH:mm':'-0300'}}</small></td>
-              <td>{{row.path}}</td><td>{{row.device}}</td><td>{{row.location || 'Não informado'}}</td></tr>
+              <td>
+                @if (row.event === 'Portal' && data.portalBaseUrl) {
+                  <a [href]="data.portalBaseUrl + row.path" target="_blank" rel="noopener noreferrer">{{row.playerName ?? row.path}}</a>
+                } @else if (row.event === 'Admin' && row.path.startsWith('/admin/')) {
+                  <a [routerLink]="row.path.slice(6)">{{row.path}}</a>
+                } @else {<span>{{row.playerName ?? row.path}}</span>}
+                @if (row.playerName) {<small class="d-block">{{row.path}}</small>}
+              </td><td>{{row.device}}</td><td>{{row.location || 'Não informado'}}</td></tr>
           }</tbody>
         </table>
       </div>
@@ -86,7 +96,7 @@ interface Report {
     .ranking{display:flex;flex-direction:column;min-width:0}
     .rows.expanded{max-height:50vh;overflow:auto}
     .ranking button{align-self:start;margin-top:10px}
-    .line a{color:var(--accent);text-decoration:underline}
+    .line a,td a{color:var(--accent);text-decoration:underline}
     .line{display:flex;justify-content:space-between;gap:12px;padding-block:8px;overflow-wrap:anywhere}
     .count{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
     h2{font-size:1.1rem}td{overflow-wrap:anywhere;min-width:98px}
@@ -99,22 +109,29 @@ export class Visits implements OnInit {
     {key:'cups', title:'Copas mais vistas', prefix:'/campeonatos/'},
     {key:'players', title:'Jogadores na Wiki', prefix:'/wiki/jogadores/'}
   ] as const;
+  readonly periods = [
+    {value:'minutes=30', label:'Últimos 30 minutos'}, {value:'minutes=60', label:'Última 1 hora'},
+    {value:'minutes=180', label:'Últimas 3 horas'}, {value:'minutes=360', label:'Últimas 6 horas'},
+    {value:'minutes=720', label:'Últimas 12 horas'}, {value:'minutes=1440', label:'Último 1 dia (24 horas)'},
+    {value:'days=1', label:'Hoje'}, {value:'days=7', label:'Últimos 7 dias'}, {value:'days=30', label:'Últimos 30 dias'}
+  ] as const;
+  readonly defaultPeriod = 'minutes=720';
   expanded = signal({pages:false, cups:false, players:false});
   report = signal<Report | null>(null);
   busy = signal(false);
   error = signal('');
 
-  ngOnInit() { void this.load('7'); }
+  ngOnInit() { void this.load(this.defaultPeriod); }
 
   toggle(key: 'pages' | 'cups' | 'players') {
     this.expanded.update(state => ({...state, [key]: !state[key]}));
   }
 
-  async load(days: string) {
+  async load(period: string) {
     this.busy.set(true);
     this.error.set('');
     try {
-      this.report.set(await this.api.get<Report>('admin/visits?days=' + days));
+      this.report.set(await this.api.get<Report>('admin/visits?' + period));
       this.expanded.set({pages:false, cups:false, players:false});
     }
     catch (e) { this.report.set(null); this.error.set(message(e)); }

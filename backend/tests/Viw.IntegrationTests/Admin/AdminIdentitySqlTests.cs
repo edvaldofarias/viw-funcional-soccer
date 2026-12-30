@@ -118,6 +118,15 @@ public sealed class AdminIdentitySqlTests
         today.GetProperty("pages").GetArrayLength().ShouldBe(13);
         today.GetProperty("cups").GetArrayLength().ShouldBe(6);
         today.GetProperty("players").GetArrayLength().ShouldBe(6);
+        db.Visits.Add(new Visit { Visitor = visit.Visitor, Event = "Portal", Path = "/duas-horas", Device = visit.Device, AtUtc = DateTime.UtcNow.AddHours(-2) });
+        await db.SaveChangesAsync();
+        var hour = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/admin/visits?minutes=60");
+        var threeHours = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/admin/visits?minutes=180");
+        hour.GetProperty("pages").EnumerateArray().ShouldNotContain(p => p.GetProperty("name").GetString() == "/duas-horas");
+        threeHours.GetProperty("pages").EnumerateArray().ShouldContain(p => p.GetProperty("name").GetString() == "/duas-horas");
+        hour.GetProperty("recent").EnumerateArray().First(r => r.GetProperty("path").GetString() == "/wiki/jogadores/atleta")
+            .GetProperty("playerName").GetString().ShouldBe("Michel");
+        (await client.GetAsync("/api/admin/visits?minutes=10")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
     [Fact]
     public async Task Real_identity_login_cookie_csrf_password_change_and_logout_work_together()

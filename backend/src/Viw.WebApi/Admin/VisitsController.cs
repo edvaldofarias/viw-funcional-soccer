@@ -45,12 +45,16 @@ public sealed class VisitsController(AdminIdentityDbContext db, IConfiguration c
         return NoContent();
     }
 
-    /// <summary>Atividade dos últimos dias em horário de Brasília. Até 500 eventos recentes.</summary>
+    /// <summary>
+    /// Atividade dos últimos dias de Brasília ou, se <paramref name="minutes"/> for informado, dos últimos minutos.
+    /// Até 500 eventos recentes.
+    /// </summary>
     [HttpGet, Authorize(Policy = AdminSetup.OwnerPolicy)]
-    public async Task<IActionResult> Report([FromServices] IAdminService admin, [Range(1, 30)] int days = 7, CancellationToken ct = default)
+    public async Task<IActionResult> Report([FromServices] IAdminService admin, [Range(1, 30)] int days = 7,
+        [Range(30, 1440)] int? minutes = null, CancellationToken ct = default)
     {
         var now = DateTime.UtcNow;
-        var start = now.AddHours(-3).Date.AddDays(1 - days).AddHours(3);
+        var start = minutes is { } span ? now.AddMinutes(-span) : now.AddHours(-3).Date.AddDays(1 - days).AddHours(3);
         var events = db.Visits.AsNoTracking().Where(v => v.AtUtc >= start);
         var views = events.Where(v => v.Event == "Portal" || v.Event == "Admin");
         var active = await db.Visits.Where(v => v.AtUtc >= now.AddMinutes(-5) && v.Event != "Login recusado")
@@ -74,16 +78,20 @@ public sealed class VisitsController(AdminIdentityDbContext db, IConfiguration c
             .GroupBy(v => v.Path.Substring(playerPrefix.Length))
             .Select(g => new { Slug = g.Key, Views = g.Count() }).OrderByDescending(x => x.Views).ThenBy(x => x.Slug)
             .ToListAsync(ct);
-        var names = await admin.PlayerNamesAsync(playerViews.Select(x => x.Slug).ToArray(), ct);
-        var players = playerViews.Select(x => new {
-            x.Slug, Name = names.GetValueOrDefault(x.Slug, "Perfil indisponível"), x.Views
-        });
         var recent = await (from v in events
             join u in db.Users on v.UserId equals u.Id into accounts
             from u in accounts.DefaultIfEmpty()
             orderby v.AtUtc descending, v.Id descending
             select new { v.Id, v.AtUtc, v.Event, v.Path, v.Device, v.Location, Account = u.Email, v.Visitor })
             .Take(500).ToListAsync(ct);
+        string? PlayerSlug(string evt, string path) =>
+            evt == "Portal" && path.StartsWith(playerPrefix) && path.Length > playerPrefix.Length ? path[playerPrefix.Length..] : null;
+        var names = await admin.PlayerNamesAsync(playerViews.Select(x => x.Slug)
+            .Concat(recent.Select(v => PlayerSlug(v.Event, v.Path)).OfType<string>())
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), ct);
+        var players = playerViews.Select(x => new {
+            x.Slug, Name = names.GetValueOrDefault(x.Slug, "Perfil indisponível"), x.Views
+        });
         var ids = recent.Select(v => v.Visitor).Distinct().ToArray();
         var periods = await events.Where(v => ids.Contains(v.Visitor)).GroupBy(v => v.Visitor)
             .Select(g => new { Visitor = g.Key, First = g.Min(v => v.AtUtc), Last = g.Max(v => v.AtUtc) })
@@ -97,6 +105,7 @@ public sealed class VisitsController(AdminIdentityDbContext db, IConfiguration c
             recent = recent.Select(v => new {
                 v.Id, At = DateTime.SpecifyKind(v.AtUtc, DateTimeKind.Utc), v.Event, v.Path, v.Device, v.Location,
                 v.Account, Session = v.Visitor.ToString("N")[..8],
+                PlayerName = PlayerSlug(v.Event, v.Path) is { } slug ? names.GetValueOrDefault(slug, "Perfil indisponível") : null,
                 First = DateTime.SpecifyKind(periods[v.Visitor].First, DateTimeKind.Utc),
                 Last = DateTime.SpecifyKind(periods[v.Visitor].Last, DateTimeKind.Utc)
             })

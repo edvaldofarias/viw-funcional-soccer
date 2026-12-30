@@ -92,7 +92,11 @@ Em **Relatos da Wiki**, **Editar jogador e vínculos** abre `/admin/players?play
 
 **Visitas** (`/admin/visits`): apenas Administrator. Aplique a migration administrativa `AddVisits`. Para coletar páginas do portal, defina `VIW_VISITS_KEY` no `.env` com pelo menos 32 caracteres aleatórios, compartilhados somente por MVC e Web API. Recrie os dois serviços. Não publique `/internal/visits` no túnel. Sem a chave, o MVC não envia visitas e a API recusa a ingestão. A coleta do Admin usa a sessão autenticada e CSRF.
 
+O filtro **Período** abre em **Últimas 12 horas**. As opções de 30 minutos, 1, 3, 6 e 12 horas e 1 dia (24 horas) são janelas móveis até o instante da consulta (`GET /api/admin/visits?minutes=30..1440`). **Hoje**, **Últimos 7 dias** e **Últimos 30 dias** usam dias de calendário de Brasília (`?days=1..30`). Métricas, visitas por dia, rankings e atividade recente respeitam o mesmo período.
+
 Os rankings **Páginas do portal**, **Copas mais vistas** e **Jogadores na Wiki** mostram os cinco primeiros resultados por visualizações. **Ver mais** exibe todos os itens do período selecionado naquele cartão e **Ver menos** volta aos cinco primeiros. Os links abrem o portal em outra aba quando `Site:PublicBaseUrl` está configurado na API. A Wiki agrupa por slug e exibe o nome atual do jogador ou “Perfil indisponível” se não houver correspondência. Os três rankings mostram as contagens inteiras alinhadas à direita, sem quebra de linha.
+
+Na **Atividade recente**, a coluna **Página** abre a página visitada: as do portal em outra aba (com `Site:PublicBaseUrl`) e as do Admin na própria aplicação. Para perfis da Wiki, o link mostra o nome do jogador (`playerName`) e a URL logo abaixo. Eventos de login não têm link.
 
 O relatório agrupa visualizações por dia de Brasília e sessões de navegador (cookie aleatório HttpOnly `Viw.Visit`, renovado por 30 minutos). Ativas = sessões com visualização ou login aceito em cinco minutos. Não são pessoas únicas nem conexões abertas. Os horários de entrada e última atividade são do período selecionado; só a grade é limitada aos 500 eventos mais recentes. Login recusado refere-se à tentativa avaliada pelo Identity, não a requisições barradas antes dele. A conta é exibida apenas em eventos autenticados. País e cidade dependem dos cabeçalhos da borda e não comprovam identidade.
 

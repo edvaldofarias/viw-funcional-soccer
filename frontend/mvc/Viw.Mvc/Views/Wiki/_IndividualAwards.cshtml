@@ -4,7 +4,7 @@
     var categories = new[] { "Craque do campeonato (Ballon d’Or)", "Melhor goleiro do campeonato", "Artilheiro do campeonato", "Seleção do campeonato", "Seleção da rodada", "Craque da partida" }
         .Concat(awards.Keys).Distinct().Where(awards.ContainsKey).ToArray();
 }
-<p>Os prêmios de melhor jogador e melhor goleiro do campeonato aparecem em destaque. Em edições encerradas, todos os líderes empatados em gols recebem o reconhecimento de artilheiro; os demais prêmios dependem de confirmação oficial.</p>
+<p>Os prêmios de melhor jogador, melhor goleiro e artilheiro do campeonato aparecem em destaque. Em edições encerradas, todos os líderes empatados em gols recebem o reconhecimento de artilheiro; os demais prêmios dependem de confirmação oficial.</p>
 <div class="wiki-awards">
 @foreach (var category in categories)
 {
@@ -12,25 +12,28 @@
     {
         "Craque do campeonato (Ballon d’Or)" => (Title: "Melhor jogador do campeonato (Ballon d’Or)", Image: "bola-de-ouro.png", Alt: "Bola de Ouro"),
         "Melhor goleiro do campeonato" => (Title: category, Image: "luva-de-ouro.png", Alt: "Luva de Ouro"),
+        "Artilheiro do campeonato" => (Title: category, Image: "chuteira-de-ouro.png", Alt: "Chuteira de Ouro"),
         _ => (Title: category, Image: "", Alt: "")
     };
-    <article class="@(trophy.Image.Length > 0 ? "wiki-award-featured" : null)">
-        @if (trophy.Image.Length > 0)
-        {
-            <img class="wiki-award-trophy" src="~/images/@trophy.Image" asp-append-version="true"
-                 width="112" height="112" loading="lazy" alt="@trophy.Alt" />
-            <p class="eyebrow wiki-award-kicker">Prêmio conquistado</p>
-        }
-        <h3>@trophy.Title</h3>
-        <ul>@foreach (var grant in awards[category])
-        {
+    foreach (var grant in awards[category])
+    {
+        <article class="@(trophy.Image.Length > 0 ? "wiki-award-featured" : null)">
+            @if (trophy.Image.Length > 0)
+            {
+                <img class="wiki-award-trophy" src="~/images/@trophy.Image" asp-append-version="true"
+                     width="112" height="112" loading="lazy" alt="@trophy.Alt" />
+                <p class="eyebrow wiki-award-kicker">Prêmio conquistado</p>
+            }
+            <h3>@trophy.Title</h3>
+            <ul>
             <li><a href="@PortalRoutes.Cup(grant.Edition.Slug)">@grant.Edition.Name · @grant.Edition.Year/@grant.Edition.Semester</a>
             @if (grant.Award.RoundId is { } round) { <span> · <a href="@(PortalRoutes.Cup(grant.Edition.Slug) + "/jogos?rodada=" + round.ToString("D"))">@(grant.RoundName ?? "Ver rodada")</a></span> }
             @if (grant.Award.MatchId is { } match) { <span> · <a href="@PortalRoutes.Match(grant.Edition.Slug, match)">@(grant.MatchTitle ?? "Ver partida")</a></span> }
             @if (!string.IsNullOrWhiteSpace(grant.Award.Position)) { <span> · @grant.Award.Position</span> }
             @if (grant.Award.Automatic) { <span> · Artilharia automática da edição encerrada</span> }
             </li>
-        }</ul>
-    </article>
+            </ul>
+        </article>
+    }
 }
 </div>

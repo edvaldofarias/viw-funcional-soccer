@@ -1,8 +1,10 @@
 .legends {
-  --gold: #ffdb83;
+  --gold: #ffcf3f;
+  --ink: #161a17;
+  --lime: #8edb5a;
   overflow: clip;
-  background: #061f21;
-  color: #fff;
+  background: #fbfaf5;
+  color: var(--ink);
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -15,7 +17,28 @@
   text-wrap: balance;
 }
 .legends h2 { font-size: clamp(2.2rem, 6vw, 5rem); }
-.legends em { color: var(--lime); }
+.legends h1 { text-transform: uppercase; font-size: clamp(1.65rem, 8vw, 6.8rem); }
+.legends em {
+  font-size: 1.19em;
+  font-style: normal;
+  color: transparent;
+  -webkit-text-stroke: .025em #f5f2ea;
+}
+.legends em span {
+  position: relative;
+  color: var(--gold);
+  -webkit-text-stroke: 0;
+}
+.legends em span::after {
+  content: "";
+  position: absolute;
+  inset: 93% 0 auto;
+  height: .14em;
+  border-top: .055em solid #ff9edb;
+  border-radius: 50%;
+  rotate: -4deg;
+  transform-origin: left;
+}
 .legends p:not(.legend-label) {
   max-width: 45ch;
   margin: 1.4rem auto;
@@ -26,10 +49,8 @@
   letter-spacing: .13em;
   text-transform: uppercase;
 }
-.legends p.legend-label { color: var(--gold); margin: 1rem 0 1.5rem; }
-.legend-hero, .legend-join {
-  background: radial-gradient(ellipse at center, #236154, transparent 70%);
-}
+.legends p.legend-label { color: #3841b8; margin: 1rem 0 1.5rem; }
+.legend-hero p.legend-label { color: #5fd6a4; }
 .legend-hero {
   position: relative;
   isolation: isolate;
@@ -38,37 +59,38 @@
   min-height: 85svh;
   padding: 3rem 0;
   overflow: hidden;
-  background-image: radial-gradient(ellipse, #19584e 0%, #061f21cc 72%),
-    repeating-linear-gradient(90deg, transparent 0 79px, #bdfed333 79px 80px),
-    repeating-linear-gradient(0deg, transparent 0 79px, #bdfed333 79px 80px);
+  color: #f5f2ea;
+  background: radial-gradient(ellipse, #092820 15%, transparent 80%),
+    repeating-linear-gradient(90deg, #fff0 0 10%, #ffffff06 10% 20%), #10503c;
 }
-.legend-orbit {
+.legend-hero::before {
+  content: "";
   position: absolute;
+  inset: 4% 2%;
+  z-index: -2;
+  border: 2px solid #ffffff25;
+  background: radial-gradient(circle, transparent 0 23vmin, #ffffff20 23vmin calc(23vmin + 2px), transparent calc(23vmin + 2px)),
+    linear-gradient(#ffffff20 0 0) center / 2px 100% no-repeat;
+}
+.legend-play {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   z-index: -1;
-  width: min(93vw, 1160px);
-  aspect-ratio: 1;
-  inset: 50% auto auto 50%;
-  translate: -50% -50%;
-  border-radius: 50%;
-  border: 1px dashed #d2f67a66;
-  box-shadow: 0 0 0 7vw #ffffff05, inset 0 0 0 9vw #ffffff04;
+  pointer-events: none;
 }
-.legend-orbit span {
+.legend-play > * {
   position: absolute;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  width: clamp(38px, 6vw, 82px);
-  aspect-ratio: 1;
-  background: var(--lime);
-  color: var(--ink);
-  font: italic 900 clamp(1rem, 2vw, 2rem) system-ui;
-  rotate: -15deg;
+  width: min(14vw, 190px);
+  height: 23%;
+  object-fit: contain;
+  filter: drop-shadow(0 12px 8px #0005);
 }
-.legend-orbit span:nth-child(1) { left: 1%; top: 25%; }
-.legend-orbit span:nth-child(2) { right: 3%; top: 22%; background: var(--gold); }
-.legend-orbit span:nth-child(3) { right: 1%; bottom: 25%; }
-.legend-orbit span:nth-child(4) { left: 3%; bottom: 22%; background: white; }
+.legend-play img:first-child { left: 7%; top: 2%; height: 18%; rotate: -18deg; }
+.legend-play > :nth-child(2) { right: 6%; bottom: 10%; rotate: 10deg; }
+.legend-play > :nth-child(3) { left: 9%; bottom: 7%; width: min(10vw, 140px); rotate: -14deg; }
+.legend-play > :last-child { right: 9%; top: 3%; width: min(11vw, 150px); }
 .legend-hero form {
   display: flex;
   margin: 2rem auto 1rem;
@@ -92,16 +114,17 @@
   border: none;
   border-radius: inherit;
   padding: 1rem clamp(.7rem, 3vw, 2rem);
-  background: var(--lime);
+  background: var(--gold);
   color: var(--ink);
   font-weight: 800;
   cursor: pointer;
 }
 .legend-hero a { color: white; text-decoration: underline; text-underline-offset: 4px; }
-.legend-hero .legend-down { display: block; margin-top: 3rem; color: var(--lime); text-decoration: none; }
+.legend-hero .legend-down { display: block; width: fit-content; margin: 3rem auto 0; color: #ff9edb; text-decoration: none; }
+.legend-hero button:is(:hover,:focus-visible) { background: #ff9edb; }
 .legend-strip {
   white-space: nowrap;
-  background: var(--lime);
+  background: var(--gold);
   color: var(--ink);
   padding: .7em 0;
   font: italic 900 3vw/1 system-ui;
@@ -109,7 +132,7 @@
   margin-inline: -2%;
 }
 .legend-album, .legend-archive, .legend-join { padding-block: clamp(4rem, 9vw, 9rem); }
-.legend-album { background: radial-gradient(ellipse, #a5843844, transparent 68%); }
+.legend-album h2, .legend-join h2 { text-decoration: underline wavy #ff8a45 .055em; text-underline-offset: .1em; }
 .legend-deck {
   display: flex;
   flex-wrap: wrap;
@@ -153,76 +176,125 @@
   position: relative;
   flex: 0 1 310px;
   min-width: 0;
-  padding: 2.6rem 1.3rem 3.6rem;
-  background: linear-gradient(115deg, transparent 38%, #fff9 46%, transparent 54%) 100% 0/300% 100%,
-    repeating-linear-gradient(130deg, transparent 0 18px, #fff2 19px 20px),
-    linear-gradient(145deg, var(--shine) 6%, var(--shade) 32%, var(--highlight) 56%, var(--edge) 90%);
-  clip-path: polygon(50% 0,89% 4%,92% 9%,100% 12%,100% 86%,95% 91%,50% 100%,5% 91%,0 86%,0 12%,8% 9%,11% 4%);
+  isolation: isolate;
+  padding: 1.55rem 1.8rem 3.15rem;
+  filter: drop-shadow(0 9px 6px #26180426);
   color: var(--ink);
   text-decoration: none;
 }
-.legend-card:is(:hover,:focus-visible) {
-  background-position: 0 0;
-  box-shadow: inset 0 0 0 6px white;
+.legend-frame {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  fill: color-mix(in srgb, var(--shine) 38%, white);
+  stroke: var(--shade);
+  stroke-width: 5;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 1px currentColor);
 }
-.legend-card .legend-label img { vertical-align: middle; margin-inline: .25rem; }
+.legend-card:is(:hover,:focus-visible) .legend-frame { fill: var(--highlight); }
+.legend-star { display: block; color: var(--edge); font-size: 1.4rem; }
+.legend-profile {
+  display: grid;
+  grid-template-columns: 28% 72%;
+  align-items: center;
+}
+.legend-profile dl { display: flex; flex-direction: column-reverse; margin: 0 0 .6rem; }
+.legend-profile dd { font-size: 2.5rem; }
+.legend-profile img { max-width: 100%; object-fit: contain; }
 .legend-card:has(.legend-portrait img.is-loading) { visibility: hidden; }
 .legend-card .legend-portrait {
-  display: grid;
-  place-items: center;
-  margin: .8rem auto;
-  width: min(74%, 172px);
   aspect-ratio: 1;
-  background: var(--ink);
-  color: var(--gold);
-  border: 4px solid var(--shine);
-  box-shadow: 0 0 0 2px var(--shade);
-  border-radius: 50%;
-  font-size: 3rem;
+  font-size: 0;
+  mask-image: radial-gradient(ellipse 44% 50%, black 60%, #000d 74%, #0003 93%, transparent 100%);
 }
-.legend-portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.legend-card h3 { font-size: 1.55rem; text-transform: uppercase; font-weight: 900; margin: 1rem 0; }
-.legend-card dl {
+.legend-portrait img { object-fit: cover; object-position: center top; }
+.legend-card h3 {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  border-block: 1px solid #35210866;
-  padding: .8rem 0;
-  gap: .8rem;
-  margin-bottom: 1rem;
+  align-items: center;
+  min-height: 2.2em;
+  font-size: 1.2rem;
+  line-height: 1.1;
+  text-transform: uppercase;
+  text-wrap: balance;
+  font-weight: 900;
+  margin: .3rem 0;
 }
-.legend-card dl div { display: flex; flex-direction: column-reverse; }
-.legend-card dt { font-size: .75rem; text-transform: uppercase; }
-.legend-card dd { margin: 0; font: 900 1.8rem/1.1 system-ui; }
-.legend-archive { background: #f7f7ed; color: var(--ink); text-align: left; }
-.legend-archive p.legend-label { color: var(--green); }
+.legend-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--edge);
+  padding: .65rem 0;
+  gap: .4rem .6rem;
+  margin: 0;
+}
+.legend-stats div {
+  display: grid;
+  grid-template-columns: 2.1rem 1fr;
+  align-items: center;
+  gap: .35rem;
+  text-align: left;
+}
+.legend-card dt { font-size: .78rem; font-weight: 600; line-height: 1.15; }
+.legend-card dd { margin: 0; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.legend-stats dd { grid-area: 1 / 1; font-size: 1.05rem; text-align: right; }
+@media (min-width: 1080px) and (max-width: 1199px) {
+  .legend-stats div { grid-template-columns: 1.8rem 1fr; gap: .2rem; }
+  .legend-stats dt { font-size: .72rem; }
+  .legend-stats dd { font-size: .95rem; }
+}
+.legend-card strong { font-size: .75rem; }
+.legend-archive { background: #1c211e; color: #fbfaf5; text-align: left; border-radius: 3rem 3rem 0 0; }
+.legend-archive p.legend-label { color: var(--gold); }
 .legend-links {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: 1rem;
+  gap: 2.5rem 1.5rem;
   margin-top: 3rem;
 }
 .legend-links a {
-  background: #e6ecdf;
+  position: relative;
+  background: var(--gold);
   color: var(--ink);
   padding: clamp(1.4rem, 3vw, 3rem);
-  border-radius: 1.5rem;
+  border-radius: 1rem;
+  box-shadow: 0 8px 0 #0003;
   text-decoration: none;
 }
-.legend-links a:nth-child(3n+1) { background: var(--lime); }
-.legend-links a:nth-child(3n+2) { background: var(--ink); color: white; }
+.legend-links a::before {
+  content: "";
+  position: absolute;
+  inset: .6rem;
+  border: 2px dashed #161a1740;
+  border-radius: .65rem;
+}
+.legend-links a:nth-child(2) { background: #ff9edb; }
+.legend-links a:nth-child(3) { background: #5fd6a4; }
+.legend-links a:nth-child(4) { background: #8f99ff; }
+.legend-links a:nth-child(5) { background: #ff8a45; }
+.legend-links a:nth-child(6) { background: var(--lime); }
+.legend-links a:focus-visible { outline: 3px solid white; outline-offset: 5px; }
 .legend-links b { display: block; margin-bottom: 1rem; font-size: clamp(1.4rem, 2.3vw, 2rem); letter-spacing: -.05em; }
 .legend-links img { float: right; object-fit: contain; max-width: 30%; }
 .legend-join .button-row { justify-content: center; }
-.legend-join .button:not(.button-lime) { color: white; border: 1px solid; white-space: normal; }
+.legend-join .button:not(.button-lime) { background: #ff9edb; color: var(--ink); white-space: normal; }
 @media (max-width: 850px) {
-  .legend-orbit { top: 13%; width: 86vw; aspect-ratio: 3; }
-  .legend-orbit span:nth-child(n+3) { display: none; }
+  .legend-play > * { width: 19vw; height: 84px; }
+  .legend-play img:first-child, .legend-play > :last-child { top: calc(50% - 258px); width: 17vw; height: 84px; }
+  .legend-play > :nth-child(2), .legend-play > :nth-child(3) { bottom: 2%; width: 13vw; height: 55px; }
   .legend-strip { font-size: 2.9vw; }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .legends em span::after { animation: legend-mark .45s .55s backwards; }
+  .legend-play > * { animation: legend-float 3s ease-in-out infinite alternate; }
+  .legend-play > :nth-child(even) { animation-delay: -2s; }
+  .legend-play { transition: translate .45s ease-out; }
   .legend-hero .shell > * { animation: legend-rise .7s backwards; }
   .legend-hero form, .legend-hero a { animation-delay: .2s; }
-  .legend-card, .legend-links a { transition: translate .35s, background-position .85s; }
+  .legend-card, .legend-links a { transition: translate .35s; }
+  .legend-frame { transition: fill .35s; }
   .legend-card:is(:hover,:focus-visible), .legend-links a:is(:hover,:focus-visible) { translate: 0 -8px; }
   @supports (animation-timeline: view()) {
     .legends .reveal {
@@ -233,10 +305,9 @@
     .legends .legend-card { animation-name: legend-deal; }
     .legend-card:nth-child(odd) { --angle: -14deg; }
     .legend-card:nth-child(even) { --angle: 14deg; }
-    .legend-orbit {
-      animation: legend-spin linear both;
-      animation-timeline: scroll();
-      animation-range: 0 80vh;
+    .legends .legend-links a {
+      animation-name: legend-unfold;
+      transform-origin: top;
     }
   }
 }
@@ -248,4 +319,9 @@
   from { opacity: 0; transform: perspective(900px) rotateY(75deg) rotate(var(--angle)) translateY(90px); }
   to { opacity: 1; transform: none; }
 }
-@keyframes legend-spin { to { rotate: 55deg; } }
+@keyframes legend-mark { from { transform: scaleX(0); } }
+@keyframes legend-float { to { transform: translateY(10px) rotate(6deg); } }
+@keyframes legend-unfold {
+  from { opacity: 0; transform: perspective(850px) rotateX(-75deg); }
+  to { opacity: 1; transform: none; }
+}

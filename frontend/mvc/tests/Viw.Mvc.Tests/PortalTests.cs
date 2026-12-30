@@ -757,7 +757,7 @@ public sealed class PortalTests
     }
 
     [Fact]
-    public async Task Wiki_highlights_confirmed_best_player_and_best_goalkeeper_awards()
+    public async Task Wiki_highlights_best_player_goalkeeper_and_top_scorer_awards()
     {
         await using var fixture = new PortalFixture();
         var bestPlayerEdition = new EditionResponse(Guid.NewGuid(), Guid.Empty, "liga-2024",
@@ -769,7 +769,9 @@ public sealed class PortalTests
         fixture.Api.PlayerAwards =
         [
             new(bestGoalkeeperEdition, Award("official-best-goalkeeper", "Melhor goleiro do campeonato"), null, null),
-            new(bestPlayerEdition, Award("official-ballon-dor", "Ballon d’Or do campeonato"), null, null)
+            new(bestPlayerEdition, Award("official-ballon-dor", "Ballon d’Or do campeonato"), null, null),
+            new(bestPlayerEdition, Award("official-top-scorer", "Artilheiro do campeonato"), null, null),
+            new(bestGoalkeeperEdition, Award("top-scorer", "Artilheiro do campeonato"), null, null)
         ];
         using var client = fixture.CreateClient();
 
@@ -777,7 +779,7 @@ public sealed class PortalTests
         var awards = Regex.Match(html, """<div class="wiki-awards">[\s\S]*?</div>""").Value;
         var featured = Regex.Matches(awards, """<article class="wiki-award-featured">[\s\S]*?</article>""");
 
-        featured.Count.ShouldBe(2);
+        featured.Count.ShouldBe(4);
         featured[0].Value.ShouldContain("src=\"/images/bola-de-ouro.");
         featured[0].Value.ShouldContain("alt=\"Bola de Ouro\"");
         featured[0].Value.ShouldContain("Melhor jogador do campeonato (Ballon d’Or)");
@@ -786,7 +788,15 @@ public sealed class PortalTests
         featured[1].Value.ShouldContain("src=\"/images/luva-de-ouro.");
         featured[1].Value.ShouldContain("alt=\"Luva de Ouro\"");
         featured[1].Value.ShouldContain("Copa de 2025 · 2025/2");
-        Regex.Matches(awards, "Prêmio conquistado").Count.ShouldBe(2);
+        featured[2].Value.ShouldContain("Artilheiro do campeonato");
+        featured[2].Value.ShouldContain("src=\"/images/chuteira-de-ouro.");
+        featured[2].Value.ShouldContain("alt=\"Chuteira de Ouro\"");
+        featured[2].Value.ShouldContain("La Liga · 2024/1");
+        featured[2].Value.ShouldNotContain("Copa de 2025");
+        featured[3].Value.ShouldContain("alt=\"Chuteira de Ouro\"");
+        featured[3].Value.ShouldContain("Copa de 2025 · 2025/2");
+        featured[3].Value.ShouldNotContain("La Liga");
+        Regex.Matches(awards, "Prêmio conquistado").Count.ShouldBe(4);
     }
 
     [Fact]

@@ -2,15 +2,45 @@
 @section Styles {
     <link rel="stylesheet" href="~/css/legends.css" asp-append-version="true" />
 }
+@section Scripts {
+    <script src="~/js/legends.js" asp-append-version="true" defer></script>
+}
 <div class="legends">
     <section class="legend-hero">
-        <div class="legend-orbit" aria-hidden="true">
-            <span>90′</span><span>★</span><span>+3</span><span>⚽</span>
+        <div class="legend-play" aria-hidden="true">
+            <img src="~/images/bola.webp" alt="" draggable="false" />
+            <svg viewBox="0 0 200 140" fill="none" stroke-linejoin="round">
+                <defs>
+                    <pattern id="goal-net" width="14" height="14" patternUnits="userSpaceOnUse">
+                        <path d="M0 7L7 0 14 7 7 14Z" stroke="#caffdf" stroke-width="1.5" />
+                    </pattern>
+                </defs>
+                <path d="M10 115V12H162L191 99 164 122Z" fill="url(#goal-net)" stroke="#9bc4b0" stroke-width="5" />
+                <path d="M10 115L40 91 191 99M40 91 10 12" stroke="#9bc4b0" stroke-width="4" />
+                <path d="M10 115V12H162V122" stroke="#fff" stroke-width="11" stroke-linecap="round" />
+            </svg>
+            <svg viewBox="0 0 160 180">
+                <defs>
+                    <linearGradient id="cone-orange">
+                        <stop stop-color="#e34516" /><stop offset=".34" stop-color="#ffad57" /><stop offset=".7" stop-color="#ff7225" /><stop offset="1" stop-color="#bd3015" />
+                    </linearGradient>
+                </defs>
+                <path d="M5 131L79 108 155 131V146L79 172 5 146Z" fill="#ba371a" />
+                <path d="M5 131L79 108 155 131 79 157Z" fill="#ff802d" />
+                <path d="M69 15Q80 9 91 15L129 130Q80 155 31 130Z" fill="url(#cone-orange)" />
+                <path d="M58 48Q80 57 102 48L110 72Q80 84 50 72ZM43 94Q80 109 117 94L124 115Q80 133 36 115Z" fill="#fff4de" />
+                <ellipse cx="80" cy="15" rx="10" ry="4" fill="#ad3316" />
+            </svg>
+            <svg viewBox="0 0 160 160">
+                <rect x="22" y="24" width="78" height="116" rx="9" fill="#ff5041" transform="rotate(-17 61 82)" />
+                <rect x="65" y="19" width="78" height="116" rx="9" fill="#e49723" transform="rotate(12 104 77)" />
+                <rect x="65" y="14" width="78" height="116" rx="9" fill="#ffcf3f" transform="rotate(12 104 77)" />
+            </svg>
         </div>
         <div class="shell">
             <img src="~/images/viw-circular.png" asp-append-version="true" alt="" width="84" height="84" />
             <p class="legend-label">Wiki VIW · Memória do futebol</p>
-            <h1>Você já virou uma<br /><em>lenda da VIW?</em></h1>
+            <h1>Você já virou uma<br /><em>lenda da <span>VIW?</span></em></h1>
             <p>Do primeiro gol à volta olímpica. Encontre sua história, seus cartões e suas glórias.</p>
             <form action="/wiki/jogadores" method="get" role="search">
                 <input type="hidden" name="pesquisa" value="1" />
@@ -41,20 +71,31 @@
                         _ => ("standard", "")
                     };
                     <a class="legend-card reveal" data-medal="@medal" href="@PortalRoutes.Player(player.Slug)">
-                        <span class="legend-label">★ <img src="~/images/viw-circular.png" asp-append-version="true" alt="VIW" width="44" height="44" /> ★</span>
-                        <viw-avatar kind="players" entity-id="@player.Id" name="@player.Name" class="legend-portrait"></viw-avatar>
+                        <svg class="legend-frame" aria-hidden="true" viewBox="0 0 300 440" preserveAspectRatio="none">
+                            <path d="M150 5 Q130 29 110 10 C78 11 40 60 5 67 L13 378 Q13 393 29 396 Q108 412 150 435 Q192 412 271 396 Q287 393 287 378 L295 67 C260 60 222 11 190 10 Q170 29 150 5Z" />
+                        </svg>
+                        <span class="legend-star" aria-hidden="true">★</span>
+                        <div class="legend-profile">
+                            <div>
+                                <dl><dt>Jogos</dt><dd>@(entry.Results?.Played.ToString() ?? "—")</dd></dl>
+                                <img src="~/images/viw-circular.png" asp-append-version="true" alt="VIW" width="44" height="44" />
+                            </div>
+                            <viw-avatar kind="players" entity-id="@player.Id" name="@player.Name" class="legend-portrait"></viw-avatar>
+                        </div>
                         <h3>@player.Name</h3>
                         @if (placement.Length > 0) {
                             <span class="sr-only">Melhor colocação: @placement</span>
                         }
-                        <dl>
-                            <div><dt>Jogos</dt><dd>@(entry.Results?.Played.ToString() ?? "—")</dd></div>
+                        <dl class="legend-stats">
+                            <div><dt>Vitórias</dt><dd>@(entry.Results?.Wins.ToString() ?? "—")</dd></div>
                             @if (entry.Goalkeeping is { } keeper) {
                                 <div><dt>Gols tomados</dt><dd>@keeper.GoalsAgainst</dd></div>
                             } else {
                                 <div><dt>Gols</dt><dd>@stats.Goals</dd></div>
                             }
+                            <div><dt>Empates</dt><dd>@(entry.Results?.Draws.ToString() ?? "—")</dd></div>
                             <div><dt>Cartões</dt><dd>@(stats.YellowCards + stats.RedCards)</dd></div>
+                            <div><dt>Derrotas</dt><dd>@(entry.Results?.Losses.ToString() ?? "—")</dd></div>
                             <div><dt>Títulos</dt><dd>@(entry.Podium?.Titles.ToString() ?? "—")</dd></div>
                         </dl>
                         <strong>Ver história ↗</strong>

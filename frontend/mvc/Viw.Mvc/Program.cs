@@ -100,6 +100,11 @@ builder.Services.AddHttpClient<InstagramFeedService>(client =>
 builder.Services.AddScoped<SeoService>();
 builder.Services.AddScoped<SitemapService>();
 builder.Services.Configure<ForwardedHeadersOptions>(options => options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
+builder.Services.AddHttpsRedirection(options =>
+{
+    options.RedirectStatusCode = StatusCodes.Status301MovedPermanently;
+    options.HttpsPort = 443;
+});
 var app = builder.Build();
 app.UseForwardedHeaders();
 app.UseWhen(ctx => HttpMethods.IsGet(ctx.Request.Method) && !ctx.Request.Path.StartsWithSegments("/wiki/jogadores"),
@@ -108,6 +113,7 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/erro");
     app.UseHsts();
+    app.UseHttpsRedirection();
 }
 app.UseRequestLocalization(new RequestLocalizationOptions {
     DefaultRequestCulture = new RequestCulture("pt-BR"),

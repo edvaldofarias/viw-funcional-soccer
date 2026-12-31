@@ -21,7 +21,7 @@ TCP tem prioridade. Ambos os transportes usam strings JSON com as mesmas chaves 
 
 `X-Viw-Cache` conta por resposta as leituras atendidas (`HIT` = `L1` + `L2`), ausências (`MISS`), falhas do cache (`ERROR`) e consultas durante a suspensão (`BYPASS`). `X-Viw-Transport` conta operações TCP concluídas, tentativas HTTPS e falhas TCP que acionaram HTTPS (`TCP_ERROR`). Um acerto exclusivamente em memória não usa transporte. Os avisos de falha não incluem credenciais nem conteúdo.
 
-Docker: `docker compose up --build webapi mvc`. O portal fica em `http://localhost:5081/`; configure conexão do banco antes. `VIW_PUBLIC_BASE_URL` ajusta a origem dos links no Compose. O ambiente do Compose é Development; configurar Production, HTTPS e indexação explicitamente na hospedagem definitiva.
+Docker: `docker compose up --build webapi mvc`. O portal fica em `http://localhost:5081/`; configure conexão do banco antes. `VIW_PUBLIC_BASE_URL` ajusta a origem dos links no Compose. O ambiente do Compose é Development; configurar Production, HTTPS e indexação explicitamente na hospedagem definitiva. Fora de Development, o MVC redireciona HTTP para HTTPS com 301 (porta 443) e envia HSTS.
 
 Para testar em uma rede local confiável, crie `compose.override.yaml` (ignorado pelo Git) e adicione em `services.mvc.ports` a entrada `"<IPv4-do-Wi-Fi>:5081:8080"`. Aplique com `docker compose up -d --no-deps mvc`. O acesso por `localhost` continua disponível. Se o IP mudar, atualize a entrada. Para encerrar o compartilhamento, remova a entrada local e reaplique o comando. Restrinja eventuais permissões do firewall à sub-rede local.
 
